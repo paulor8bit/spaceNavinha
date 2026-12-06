@@ -38,38 +38,46 @@ function cardUnlocked(c) { return c.base || !!(SAVE.cards && SAVE.cards[c.id]); 
 
 // Desenho de uma carta (usado na mão, nas recompensas e na coleção).
 function drawCard(ctx, c, x, y, w, h, o = {}) {
-  const col = c.color, small = w < 110;
+  const col = c.color, small = w < 110, r = small ? 9 : 14, pad = small ? 4 : 7;
   ctx.save();
-  if (o.dim) ctx.globalAlpha = 0.55;
-  roundRect(ctx, x, y, w, h, small ? 9 : 14);
+  if (o.dim) ctx.globalAlpha *= 0.55;
+  // moldura
+  roundRect(ctx, x, y, w, h, r);
   const g = ctx.createLinearGradient(0, y, 0, y + h);
   g.addColorStop(0, rgba(col, 0.32)); g.addColorStop(0.5, 'rgba(14,10,36,0.95)'); g.addColorStop(1, 'rgba(8,6,22,0.98)');
   ctx.fillStyle = g; ctx.fill();
   if (o.glow) { ctx.shadowColor = col; ctx.shadowBlur = o.glow; }
   ctx.lineWidth = small ? 2 : 2.5; ctx.strokeStyle = o.locked ? '#5c5a7a' : col; ctx.stroke();
   ctx.shadowBlur = 0;
+  // arte
+  const ax = x + pad, ay = y + pad, aw = w - pad * 2, ah = Math.round(h * (small ? 0.6 : 0.47));
+  ctx.save();
+  roundRect(ctx, ax, ay, aw, ah, r - 3); ctx.clip();
+  drawCardArt(ctx, c, ax, ay, aw, ah, o.locked);
+  ctx.restore();
+  roundRect(ctx, ax, ay, aw, ah, r - 3);
+  ctx.strokeStyle = o.locked ? 'rgba(92,90,122,0.8)' : rgba(col, 0.8); ctx.lineWidth = 1.5; ctx.stroke();
   // custo de energia
-  const gr = small ? 13 : 17;
+  const gr = small ? 11 : 15;
   ctx.fillStyle = '#7fe9ff'; ctx.strokeStyle = '#0a0618'; ctx.lineWidth = 2;
-  ctx.beginPath(); ctx.moveTo(x + gr + 6, y + 6); ctx.lineTo(x + gr * 2 + 6, y + gr + 6); ctx.lineTo(x + gr + 6, y + gr * 2 + 6); ctx.lineTo(x + 6, y + gr + 6); ctx.closePath();
+  ctx.beginPath(); ctx.moveTo(x + gr + 3, y + 3); ctx.lineTo(x + gr * 2 + 3, y + gr + 3); ctx.lineTo(x + gr + 3, y + gr * 2 + 3); ctx.lineTo(x + 3, y + gr + 3); ctx.closePath();
   ctx.fill(); ctx.stroke();
-  txt(ctx, String(c.cost), x + gr + 6, y + gr + 7, { size: small ? 14 : 18, weight: 'bold', color: '#06101c' });
-  // ícone
-  const iy = y + h * (small ? 0.42 : 0.33), ir = small ? w * 0.24 : w * 0.2;
-  ctx.globalCompositeOperation = 'lighter';
-  ctx.drawImage(glowSprite(col), x + w / 2 - ir * 1.6, iy - ir * 1.6, ir * 3.2, ir * 3.2);
-  ctx.globalCompositeOperation = 'source-over';
-  drawIcon(ctx, c.icon, x + w / 2, iy, ir * 1.5, o.locked ? '#7a789a' : col);
+  txt(ctx, String(c.cost), x + gr + 3, y + gr + 4, { size: small ? 13 : 17, weight: 'bold', color: '#06101c' });
+  // textos
+  const ty = ay + ah;
   if (small) {
-    drawLines(ctx, c.name, x + w / 2, y + h - 30, w - 10, { size: 11, weight: 'bold', lh: 1.1, valign: 'middle' });
+    drawLines(ctx, c.name, x + w / 2, ty + (y + h - ty) / 2, w - 8, { size: 11, weight: 'bold', lh: 1.1, valign: 'middle' });
   } else {
     let ns = Math.min(18, w / 10);
     ctx.font = `bold ${ns}px ${FONT_UI}`;
     const mw = ctx.measureText(c.name).width;
     if (mw > w - 16) ns *= (w - 16) / mw;
-    txt(ctx, c.name, x + w / 2, y + h * 0.58, { size: ns, weight: 'bold' });
-    drawLines(ctx, c.desc, x + w / 2, y + h * 0.68, w - 30, { size: Math.min(14, w / 15), color: '#d6d2f5' });
+    txt(ctx, c.name, x + w / 2, ty + Math.max(16, h * 0.08), { size: ns, weight: 'bold', color: o.locked ? '#a8a4cc' : '#ffffff' });
+    drawLines(ctx, c.desc, x + w / 2, ty + Math.max(36, h * 0.18), w - 22, { size: Math.min(14, w / 15), color: '#d6d2f5' });
   }
-  if (o.key) txt(ctx, o.key, x + w - 14, y + 14, { size: 11, weight: 'bold', color: '#a8a4cc' });
+  if (o.key) {
+    ctx.beginPath(); ctx.arc(x + w - 13, y + 13, 9, 0, TAU); ctx.fillStyle = 'rgba(8,6,24,0.8)'; ctx.fill();
+    txt(ctx, o.key, x + w - 13, y + 14, { size: 11, weight: 'bold', color: '#e8e4ff' });
+  }
   ctx.restore();
 }

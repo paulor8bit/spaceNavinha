@@ -18,7 +18,7 @@ const Play = {
   pauseRect() { return { x: VW - 74, y: 16, w: 58, h: 58 }; },
   cardRect(i) {
     const n = Deck.size(), big = this.touchUI(), w = big ? 104 : 92, h = big ? 138 : 122, gap = 12;
-    const x0 = VW / 2 - (n * w + (n - 1) * gap) / 2;
+    const x0 = VW - 22 - n * w - (n - 1) * gap;
     return { x: x0 + i * (w + gap), y: VH - h - 12, w, h };
   },
   touchUI() { return Input.lastType === 'touch'; },
@@ -300,6 +300,13 @@ const Play = {
   drawHand(ctx) {
     const n = Deck.size(), now = performance.now() / 1000;
     const r0 = this.cardRect(0), rl = this.cardRect(n - 1);
+    // fica transparente quando inimigos ou balas passam por trás da mão
+    const hx0 = r0.x - 20, hy0 = r0.y - 30, hx1 = rl.x + rl.w + 20;
+    let behind = false;
+    for (const e of G.enemies) if (!e.dead && e.x + e.r > hx0 && e.x - e.r < hx1 && e.y + e.r > hy0) { behind = true; break; }
+    if (!behind) for (const b of G.eBullets) if (b.x > hx0 && b.x < hx1 && b.y > hy0) { behind = true; break; }
+    this.handA = damp(this.handA == null ? 1 : this.handA, behind ? 0.4 : 1, 8, Game.dt);
+    ctx.save(); ctx.globalAlpha = this.handA;
     // energia
     const max = G.stats.energyMax, ew = rl.x + rl.w - r0.x, seg = ew / max, ey = r0.y - 16;
     for (let i = 0; i < max; i++) {
@@ -314,8 +321,8 @@ const Play = {
     }
     txt(ctx, `${Math.floor(Deck.energy)}`, r0.x - 16, ey + 5, { size: 16, weight: 'bold', color: '#7fe9ff', stroke: 3 });
     // deck / descarte
-    txt(ctx, `DECK ${Deck.pile.length}`, rl.x + rl.w + 14, rl.y + rl.h - 30, { size: 12, align: 'left', weight: 'bold', color: '#b9b4dd', stroke: 3 });
-    txt(ctx, `DESC. ${Deck.discard.length}`, rl.x + rl.w + 14, rl.y + rl.h - 12, { size: 12, align: 'left', weight: 'bold', color: '#8884aa', stroke: 3 });
+    txt(ctx, `DECK ${Deck.pile.length}`, r0.x - 12, r0.y + r0.h - 30, { size: 12, align: 'right', weight: 'bold', color: '#b9b4dd', stroke: 3 });
+    txt(ctx, `DESC. ${Deck.discard.length}`, r0.x - 12, r0.y + r0.h - 12, { size: 12, align: 'right', weight: 'bold', color: '#8884aa', stroke: 3 });
     for (let i = 0; i < n; i++) {
       const h = Deck.hand[i], r = this.cardRect(i);
       if (!h) { roundRect(ctx, r.x, r.y, r.w, r.h, 9); ctx.strokeStyle = 'rgba(255,255,255,0.15)'; ctx.lineWidth = 2; ctx.setLineDash([6, 6]); ctx.stroke(); ctx.setLineDash([]); continue; }
@@ -324,10 +331,11 @@ const Play = {
       const dx = h.deny > 0 ? Math.sin(h.deny * 60) * 6 : 0;
       const lift = ok ? 6 + Math.sin(now * 3 + i) * 2 : 0;
       ctx.save();
-      ctx.globalAlpha = clamp(h.t / 0.2, 0, 1);
+      ctx.globalAlpha *= clamp(h.t / 0.2, 0, 1);
       drawCard(ctx, c, r.x + dx, r.y + (1 - k) * 60 - lift, r.w, r.h, { dim: !ok, glow: ok ? 14 : 0, key: this.touchUI() ? null : String(i + 1) });
       ctx.restore();
     }
+    ctx.restore();
   },
 
   // ---------------- Apresentação do chefe ----------------

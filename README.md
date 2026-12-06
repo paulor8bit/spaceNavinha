@@ -4,6 +4,14 @@ Shoot 'em up **roguelike** espacial feito em HTML5 Canvas puro (sem bibliotecas)
 
 Site: https://spacenavinha.surge.sh/
 
+![Menu](docs/screenshots/menu.jpg)
+
+| | |
+|---|---|
+| ![Jogo com cartas](docs/screenshots/jogo.jpg) | ![Apresentação do chefe](docs/screenshots/chefe_intro.jpg) |
+| ![Chefe](docs/screenshots/chefe.jpg) | ![Mapa Horizonte de Eventos](docs/screenshots/mapa_abismo.jpg) |
+| ![Escolha de rota](docs/screenshots/rota.jpg) | ![Coleção de cartas](docs/screenshots/cartas.jpg) |
+
 ## Como jogar
 
 | | Computador | Celular |
@@ -39,7 +47,7 @@ Cada chefe chega com uma **apresentação** (nome, título e habilidade) e tem u
 
 ### Cartas e deck
 
-O tiro normal continua automático. Além dele, você tem uma **mão de 3 cartas** compradas do seu deck. Usar uma carta gasta **energia**, que recarrega com o tempo, abates e raspões; a carta vai para o descarte e outra é comprada. São 14 cartas: Pulso EMP, Salva de Mísseis, Bomba de Plasma, Escudo Instantâneo, Sobrecarga, Nova, Nanorreparo, Tempestade Voltaica, Ataque Orbital, Canhão Laser, Lâminas Orbitais, Dobra Temporal, Torreta e Singularidade. Cada nave começa com um deck diferente.
+O tiro normal continua automático. Além dele, você tem uma **mão de 3 cartas** compradas do seu deck. Usar uma carta gasta **energia**, que recarrega com o tempo, abates e raspões; a carta vai para o descarte e outra é comprada. São 14 cartas: Pulso EMP, Salva de Mísseis, Bomba de Plasma, Escudo Instantâneo, Sobrecarga, Nova, Nanorreparo, Tempestade Voltaica, Ataque Orbital, Canhão Laser, Lâminas Orbitais, Dobra Temporal, Torreta e Singularidade. Cada nave começa com um deck diferente. Toda carta tem uma ilustração própria em pixel art, gerada pelo código (`src/data/cardart.js`). A mão fica no canto inferior direito e fica transparente quando algo passa por trás dela.
 
 ## Progressão permanente (entre corridas)
 
