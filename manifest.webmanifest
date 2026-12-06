@@ -1,0 +1,11 @@
+{
+  "name": "Space Navinha",
+  "short_name": "Navinha",
+  "description": "Shoot 'em up roguelike espacial",
+  "start_url": "./index.html",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#05030f",
+  "theme_color": "#05030f",
+  "icons": [{ "src": "assets/images/icon.png", "sizes": "192x192", "type": "image/png" }]
+}
