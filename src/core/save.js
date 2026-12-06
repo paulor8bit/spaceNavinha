@@ -8,6 +8,7 @@ function defaultSave() {
     scrap: 0,
     upgrades: {},
     ships: { navinha: true },
+    cards: {},
     ship: 'navinha',
     stats: { runs: 0, kills: 0, bossKills: 0, elites: 0, bestSector: 0, bestScore: 0, bestCombo: 0, totalScrap: 0, playTime: 0 },
     settings: { autoFire: true, sfx: true, music: true, shake: true, numbers: true },

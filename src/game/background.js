@@ -5,7 +5,7 @@
 // poeira espacial veloz e asteroides desfocados em primeiro plano.
 const Background = {
   stars: [], nebula: [], dust: [], rocks: [], fgRocks: [], planet: null,
-  theme: THEMES[0], prevTheme: null, mix: 1,
+  theme: MAPS[0], prevTheme: null, mix: 1,
   warp: 0, warpTarget: 0, bgScroll: 0, vignette: null,
   speedMul: 1, cruise: 1, camY: 0, camTarget: 0, rockT: 2, fgRockT: 6,
   // f = fator de parallax vertical (quanto a camada se desloca quando a nave sobe/desce)
@@ -69,8 +69,7 @@ const Background = {
     this.vignette = c;
   },
 
-  setTheme(i, instant) {
-    const t = THEMES[i % THEMES.length];
+  setTheme(t, instant) {
     if (t === this.theme) return;
     this.prevTheme = instant ? null : this.theme;
     this.theme = t; this.mix = instant ? 1 : 0;
@@ -128,7 +127,7 @@ const Background = {
     this.rocks = this.rocks.filter((r) => r.x > -r.c.width);
     this.fgRocks = this.fgRocks.filter((r) => r.x > -r.c.width);
     this.rockT -= dt * sp;
-    if (this.rockT <= 0) { this.rockT = rand(1.2, 3); this.spawnRock(); }
+    if (this.rockT <= 0) { this.rockT = rand(1.2, 3) / (this.theme.rocks || 1); this.spawnRock(); }
     this.fgRockT -= dt;
     if (this.fgRockT <= 0) { this.fgRockT = rand(7, 14); this.spawnFgRock(); }
     const p = this.planet;

@@ -16,7 +16,11 @@ const Play = {
   enter() {},
 
   pauseRect() { return { x: VW - 74, y: 16, w: 58, h: 58 }; },
-  bombPos() { return { x: VW - 112, y: VH - 112, r: 62 }; },
+  cardRect(i) {
+    const n = Deck.size(), big = this.touchUI(), w = big ? 104 : 92, h = big ? 138 : 122, gap = 12;
+    const x0 = VW / 2 - (n * w + (n - 1) * gap) / 2;
+    return { x: x0 + i * (w + gap), y: VH - h - 12, w, h };
+  },
   touchUI() { return Input.lastType === 'touch'; },
 
   pause() {
@@ -29,11 +33,47 @@ const Play = {
   openPerks(minRarity) {
     this.overlay = 'perk';
     this.minRarity = minRarity;
-    this.choices = rollPerks(G.stats.choices, minRarity);
+    this.choices = this.rollRewards(minRarity);
     this.perkT = 0; UI.resetFocus();
     Sound.setDuck(0.5);
   },
+  rollRewards(minRarity) {
+    const list = rollPerks(G.stats.choices, minRarity);
+    const pool = CARDS.filter(cardUnlocked);
+    const used = [];
+    for (let i = 0; i < list.length; i++) {
+      if (Math.random() < (minRarity === 'rare' ? 0.34 : 0.4)) {
+        const opts = pool.filter((c) => !used.includes(c.id) && (minRarity !== 'rare' || c.rarity !== 'common' || pool.length < 7));
+        if (!opts.length) continue;
+        const c = pick(opts); used.push(c.id);
+        list[i] = { isCard: true, card: c, rarity: c.rarity };
+      }
+    }
+    return list;
+  },
+
+  openRoutes() {
+    this.overlay = 'route';
+    this.routes = rollRoutes();
+    this.perkT = 0; UI.resetFocus();
+    Sound.setDuck(0.5);
+  },
+  chooseRoute(m) {
+    this.overlay = null; Sound.setDuck(1);
+    Director.chooseRoute(m);
+  },
+
   choosePerk(p) {
+    if (p.isCard) {
+      Deck.add(p.card.id);
+      Sound.play('card');
+      const pl = G.player;
+      FX.ring(pl.x, pl.y, p.card.color, 20, 160, 0.6, 8);
+      FX.text(pl.x, pl.y - 60, 'NOVA CARTA: ' + p.card.name.toUpperCase(), p.card.color, 20, 1.4);
+      this.overlay = null; Sound.setDuck(1);
+      Director.afterPerk();
+      return;
+    }
     applyPerk(p);
     Sound.play('powerup');
     const pl = G.player;
@@ -69,16 +109,23 @@ const Play = {
     for (const p of Input.downs) {
       const pr = this.pauseRect();
       if (!this.overlay && UI.inside(p.x, p.y, pr.x, pr.y, pr.w, pr.h)) { p.role = 'ui'; this.pause(); Sound.play('click'); continue; }
-      if (this.overlay || p.type === 'mouse') continue;
-      const b = this.bombPos();
-      if (dist2(p.x, p.y, b.x, b.y) < (b.r + 10) ** 2) { p.role = 'ui'; if (!G.player.useBomb()) Sound.play('deny'); continue; }
+      if (this.overlay) continue;
+      if (G.intro) { p.role = 'ui'; if (G.intro.t > 0.6) G.intro.skip = true; continue; }
+      let onCard = false;
+      for (let i = 0; i < Deck.size(); i++) {
+        const r = this.cardRect(i);
+        if (UI.inside(p.x, p.y, r.x, r.y - 10, r.w, r.h + 10)) { p.role = 'ui'; Deck.play(i); onCard = true; break; }
+      }
+      if (onCard || p.type === 'mouse') continue;
       if (Input.moveId == null) { Input.moveId = p.id; p.role = 'move'; }
     }
     if (!this.overlay && Input.hit('Escape', 'KeyP', 'Enter')) { this.pause(); return; }
     if (this.overlay === 'pause' && Input.hit('Escape', 'KeyP')) { this.resume(); return; }
     if (this.overlay) { Background.update(dt * 0.15); return; }
 
-    if (Input.hit('KeyX', 'KeyK', 'KeyE', 'KeyQ')) { if (!G.player.useBomb()) Sound.play('deny'); }
+    if (G.intro && G.intro.t > 0.6 && Input.hit('Space', 'Enter', 'KeyX')) G.intro.skip = true;
+    const keys = [['Digit1', 'KeyJ'], ['Digit2', 'KeyK'], ['Digit3', 'KeyL'], ['Digit4', 'Semicolon']];
+    for (let i = 0; i < Deck.size(); i++) if (Input.hit(...keys[i])) Deck.play(i);
 
     let sdt = dt;
     if (FX.hitstop > 0) { FX.hitstop -= dt; sdt = 0; }
@@ -95,6 +142,10 @@ const Play = {
     updateProjectiles(sdt);
     updatePickups(sdt);
     updateEMP(sdt);
+    updatePowers(sdt);
+    updateStrikes(sdt);
+    Hazards.update(sdt);
+    if (Hazards.active()) Deck.update(sdt);
     Combat.update();
     if (G.comboT > 0) { G.comboT -= sdt; if (G.comboT <= 0) G.combo = 0; }
     if (G.banner) { G.banner.t += dt; if (G.banner.t > G.banner.dur) G.banner = null; }
@@ -112,6 +163,7 @@ const Play = {
     ctx.save();
     ctx.translate(o.x, o.y);
     Background.draw(ctx);
+    Hazards.drawBack(ctx);
     drawPickups(ctx);
     for (const e of G.enemies) e.draw(ctx);
     drawPBullets(ctx);
@@ -119,7 +171,10 @@ const Play = {
     FX.drawBelow(ctx);
     drawEBullets(ctx);
     drawBeams(ctx);
+    drawStrikes(ctx);
+    drawPowers(ctx);
     FX.drawAbove(ctx);
+    Hazards.drawFront(ctx);
     Background.drawForeground(ctx);
     if (G.emp) {
       ctx.globalCompositeOperation = 'lighter';
@@ -135,9 +190,11 @@ const Play = {
       ctx.drawImage(lowHpOverlay(), 0, 0, VW, VH); ctx.globalAlpha = 1;
     }
 
+    if (G.intro) { this.drawBossIntro(ctx); return; }
     this.drawHUD(ctx);
     this.drawBanner(ctx);
     if (this.overlay === 'perk') this.drawPerks(ctx);
+    else if (this.overlay === 'route') this.drawRoutes(ctx);
     else if (this.overlay === 'pause') this.drawPause(ctx);
   },
 
@@ -164,21 +221,26 @@ const Play = {
       else if (i === p.shield && s.shieldRegen) { ctx.fillStyle = rgba(PAL.cyan, 0.15); ctx.fill(); ctx.fillStyle = rgba(PAL.cyan, 0.6); ctx.fillRect(x, y, 16 * (p.regenT / s.shieldRegen), 10); }
       else { ctx.strokeStyle = rgba(PAL.cyan, 0.4); ctx.lineWidth = 1.2; ctx.stroke(); }
     }
-    // EMP
-    if (!this.touchUI()) {
-      y += 20;
-      const ready = p.bomb >= 1;
-      roundRect(ctx, x0, y, 150, 10, 5); ctx.fillStyle = 'rgba(20,10,40,0.7)'; ctx.fill();
-      roundRect(ctx, x0, y, 150 * p.bomb, 10, 5);
-      ctx.fillStyle = ready ? (Math.floor(performance.now() / 250) % 2 ? '#ffffff' : PAL.purple) : PAL.purple; ctx.fill();
-      txt(ctx, ready ? 'EMP PRONTO [X]' : 'EMP', x0 + 160, y + 6, { size: 12, align: 'left', color: ready ? '#fff' : '#b9a8e8', weight: 'bold' });
-    }
+    // poderes ativos
+    y += 22;
+    const act = [];
+    if (p.overclock > 0) act.push(['clock', PAL.yellow, p.overclock]);
+    if (p.laserT > 0) act.push(['arrows', '#ff4545', p.laserT]);
+    if (p.blades > 0) act.push(['drone', '#ff6b6b', p.blades]);
+    if (G.timewarp > 0) act.push(['clock', '#7fe9ff', G.timewarp]);
+    act.forEach(([ic, col, t], i) => {
+      drawIcon(ctx, ic, x0 + 10 + i * 58, y + 8, 18, col);
+      txt(ctx, t.toFixed(1) + 's', x0 + 24 + i * 58, y + 9, { size: 12, align: 'left', weight: 'bold', color: col, stroke: 3 });
+    });
+    // mapa
+    txt(ctx, G.map.name, x0, y + (act.length ? 34 : 8), { size: 12, align: 'left', color: G.map.accent, weight: 'bold', stroke: 3 });
 
     // centro: onda / chefe
     const cx = VW / 2;
     if (G.boss && !G.boss.dead && G.phase !== 'bossWarn') {
       const b = G.boss, bw = Math.min(VW * 0.46, 620), bx = cx - bw / 2, by = 46;
-      txt(ctx, b.name, cx, 30, { size: 16, color: '#fff', weight: 'bold', glow: 10, glowColor: b.color });
+      txt(ctx, b.name, cx, 26, { size: 16, color: '#fff', weight: 'bold', glow: 10, glowColor: b.color });
+      txt(ctx, b.def.ability.toUpperCase(), cx, 74, { size: 11, color: b.color, weight: 'bold', stroke: 3 });
       roundRect(ctx, bx - 3, by - 3, bw + 6, 20, 8); ctx.fillStyle = 'rgba(10,5,25,0.85)'; ctx.fill();
       ctx.strokeStyle = rgba(b.color, 0.8); ctx.lineWidth = 2; ctx.stroke();
       const g = ctx.createLinearGradient(bx, 0, bx + bw, 0);
@@ -221,26 +283,128 @@ const Play = {
       if (G.perks[id] > 1) txt(ctx, String(G.perks[id]), x + 12, yy + 11, { size: 11, weight: 'bold', stroke: 3 });
     });
 
-    // botão EMP (toque)
+    this.drawHand(ctx);
+    const hy = this.cardRect(0).y - 46;
     if (this.touchUI()) {
-      const b = this.bombPos(), ready = p.bomb >= 1;
-      ctx.beginPath(); ctx.arc(b.x, b.y, b.r, 0, TAU);
-      ctx.fillStyle = ready ? rgba(PAL.purple, 0.35) : 'rgba(12,9,34,0.45)'; ctx.fill();
-      ctx.lineWidth = 6; ctx.strokeStyle = 'rgba(255,255,255,0.12)'; ctx.stroke();
-      ctx.beginPath(); ctx.arc(b.x, b.y, b.r, -Math.PI / 2, -Math.PI / 2 + TAU * p.bomb);
-      ctx.strokeStyle = ready ? '#fff' : PAL.purple;
-      if (ready) { ctx.shadowColor = PAL.purple; ctx.shadowBlur = 20; }
-      ctx.stroke(); ctx.shadowBlur = 0;
-      drawIcon(ctx, 'burst', b.x, b.y - 6, 40, ready ? '#fff' : rgba(PAL.purple, 0.8));
-      txt(ctx, 'EMP', b.x, b.y + 30, { size: 13, weight: 'bold', color: ready ? '#fff' : '#a89ad0' });
-      if (this.hintT < 6 && G.wave <= 1) {
-        txt(ctx, 'Arraste em qualquer lugar para mover · o tiro é automático', VW / 2, VH - 40,
-          { size: 18, weight: 'bold', alpha: Math.min(1, 6 - this.hintT), stroke: 4 });
+      if (this.hintT < 6 && G.wave <= 1 && G.sector === 1) {
+        txt(ctx, 'Arraste para mover · o tiro é automático · toque nas cartas para usar poderes', VW / 2, hy,
+          { size: 17, weight: 'bold', alpha: Math.min(1, 6 - this.hintT), stroke: 4 });
       }
-    } else if (this.hintT < 7 && G.wave <= 1 && SAVE.stats.runs < 3) {
-      txt(ctx, 'WASD/Setas: mover · Shift: precisão · X: EMP · Esc: pausa' + (SAVE.settings.autoFire ? '' : ' · Espaço: atirar'), VW / 2, VH - 40,
-        { size: 16, weight: 'bold', alpha: Math.min(1, 7 - this.hintT), stroke: 4 });
+    } else if (this.hintT < 8 && G.wave <= 1 && G.sector === 1 && SAVE.stats.runs < 4) {
+      txt(ctx, 'WASD/Setas: mover · Shift: precisão · 1-3 / J K L: cartas · Esc: pausa' + (SAVE.settings.autoFire ? '' : ' · Espaço: atirar'), VW / 2, hy,
+        { size: 16, weight: 'bold', alpha: Math.min(1, 8 - this.hintT), stroke: 4 });
     }
+  },
+
+  // ---------------- Mão de cartas e energia ----------------
+  drawHand(ctx) {
+    const n = Deck.size(), now = performance.now() / 1000;
+    const r0 = this.cardRect(0), rl = this.cardRect(n - 1);
+    // energia
+    const max = G.stats.energyMax, ew = rl.x + rl.w - r0.x, seg = ew / max, ey = r0.y - 16;
+    for (let i = 0; i < max; i++) {
+      const f = clamp(Deck.energy - i, 0, 1), x = r0.x + i * seg + 2, w = seg - 4;
+      roundRect(ctx, x, ey, w, 9, 4); ctx.fillStyle = 'rgba(12,9,34,0.75)'; ctx.fill();
+      if (f > 0) {
+        roundRect(ctx, x, ey, w * f, 9, 4);
+        ctx.fillStyle = f >= 1 ? '#7fe9ff' : rgba('#7fe9ff', 0.45);
+        if (f >= 1) { ctx.shadowColor = '#7fe9ff'; ctx.shadowBlur = 8; }
+        ctx.fill(); ctx.shadowBlur = 0;
+      }
+    }
+    txt(ctx, `${Math.floor(Deck.energy)}`, r0.x - 16, ey + 5, { size: 16, weight: 'bold', color: '#7fe9ff', stroke: 3 });
+    // deck / descarte
+    txt(ctx, `DECK ${Deck.pile.length}`, rl.x + rl.w + 14, rl.y + rl.h - 30, { size: 12, align: 'left', weight: 'bold', color: '#b9b4dd', stroke: 3 });
+    txt(ctx, `DESC. ${Deck.discard.length}`, rl.x + rl.w + 14, rl.y + rl.h - 12, { size: 12, align: 'left', weight: 'bold', color: '#8884aa', stroke: 3 });
+    for (let i = 0; i < n; i++) {
+      const h = Deck.hand[i], r = this.cardRect(i);
+      if (!h) { roundRect(ctx, r.x, r.y, r.w, r.h, 9); ctx.strokeStyle = 'rgba(255,255,255,0.15)'; ctx.lineWidth = 2; ctx.setLineDash([6, 6]); ctx.stroke(); ctx.setLineDash([]); continue; }
+      const c = CARD_BY_ID[h.id], ok = Deck.energy >= c.cost;
+      const k = easeOutBack(clamp(h.t / 0.3, 0, 1));
+      const dx = h.deny > 0 ? Math.sin(h.deny * 60) * 6 : 0;
+      const lift = ok ? 6 + Math.sin(now * 3 + i) * 2 : 0;
+      ctx.save();
+      ctx.globalAlpha = clamp(h.t / 0.2, 0, 1);
+      drawCard(ctx, c, r.x + dx, r.y + (1 - k) * 60 - lift, r.w, r.h, { dim: !ok, glow: ok ? 14 : 0, key: this.touchUI() ? null : String(i + 1) });
+      ctx.restore();
+    }
+  },
+
+  // ---------------- Apresentação do chefe ----------------
+  drawBossIntro(ctx) {
+    const I = G.intro, d = I.def, t = I.t;
+    const inK = clamp(t / 0.5, 0, 1), outK = clamp((5 - t) / 0.4, 0, 1), a = Math.min(inK, outK);
+    // tarjas de cinema
+    const bar = VH * 0.16 * easeOutCubic(inK) * outK;
+    ctx.fillStyle = 'rgba(0,0,0,0.55)'; ctx.globalAlpha = a; ctx.fillRect(0, 0, VW, VH); ctx.globalAlpha = 1;
+    ctx.fillStyle = '#000'; ctx.fillRect(0, 0, VW, bar); ctx.fillRect(0, VH - bar, VW, bar);
+    // faixa diagonal colorida
+    ctx.save();
+    ctx.globalAlpha = 0.85 * a;
+    ctx.translate(VW / 2, VH / 2); ctx.rotate(-0.08);
+    const g = ctx.createLinearGradient(-VW, 0, VW, 0);
+    g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(0.35, rgba(d.color, 0.35)); g.addColorStop(0.7, rgba(d.color, 0.12)); g.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = g; ctx.fillRect(-VW, -150, VW * 2, 300);
+    ctx.fillStyle = rgba(d.color, 0.9);
+    const sw = VW * 2 * clamp((t - 0.2) / 0.5, 0, 1);
+    ctx.fillRect(-VW, -152, sw, 3); ctx.fillRect(VW - sw, 149, sw, 3);
+    ctx.restore();
+    // retrato do chefe
+    const img = IMG[d.sprite], sk = clamp((t - 0.3) / 0.9, 0, 1);
+    if (img) {
+      const sc = Math.min(7, (VH * 0.6) / img.height), w = img.width * sc, h = img.height * sc;
+      const x = VW * 0.72 - w / 2 + (1 - easeOutCubic(sk)) * VW * 0.5 + Math.sin(t * 1.3) * 8, y = VH / 2 - h / 2 + Math.sin(t * 2) * 6;
+      ctx.globalAlpha = a;
+      ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.6 * a;
+      ctx.drawImage(glowSprite(d.color, 128), x - w * 0.4, y - h * 0.4, w * 1.8, h * 1.8);
+      ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = a;
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(img, x, y, w, h);
+      if (t < 1.4) { ctx.globalAlpha = a * (1 - clamp((t - 0.6) / 0.8, 0, 1)); ctx.drawImage(silhouette(img, d.color), x, y, w, h); }
+      ctx.imageSmoothingEnabled = true;
+      ctx.globalAlpha = 1;
+    }
+    // textos
+    const lx = Math.max(60, VW * 0.08);
+    const k1 = easeOutCubic(clamp((t - 0.5) / 0.5, 0, 1)), k2 = easeOutCubic(clamp((t - 0.9) / 0.5, 0, 1)), k3 = easeOutCubic(clamp((t - 1.5) / 0.5, 0, 1));
+    txt(ctx, 'CHEFE DO SETOR ' + G.sector, lx - (1 - k1) * 200, VH / 2 - 112, { size: 16, align: 'left', weight: 'bold', color: d.color, alpha: k1 * outK });
+    const nameSize = Math.min(64, (VW * 0.55) / (d.name.length * 0.62));
+    txt(ctx, d.name, lx - (1 - k1) * 300, VH / 2 - 62, { size: nameSize, align: 'left', font: FONT_TITLE, color: '#fff', glow: 26, glowColor: d.color, alpha: k1 * outK });
+    txt(ctx, '“' + d.title + '”', lx - (1 - k2) * 200, VH / 2 - 10, { size: 22, align: 'left', color: '#e8e4ff', alpha: k2 * outK });
+    ctx.globalAlpha = k3 * outK;
+    roundRect(ctx, lx, VH / 2 + 26, Math.min(520, VW * 0.5), 96, 12);
+    ctx.fillStyle = 'rgba(8,6,24,0.8)'; ctx.fill(); ctx.strokeStyle = rgba(d.color, 0.8); ctx.lineWidth = 2; ctx.stroke();
+    ctx.globalAlpha = 1;
+    txt(ctx, 'HABILIDADE: ' + d.ability.toUpperCase(), lx + 18, VH / 2 + 48, { size: 16, align: 'left', weight: 'bold', color: d.color, alpha: k3 * outK });
+    drawLines(ctx, d.abilityDesc, lx + 18, VH / 2 + 72, Math.min(490, VW * 0.5 - 36), { size: 14, align: 'left', color: '#d6d2f5', alpha: k3 * outK });
+    if (t > 0.8) txt(ctx, this.touchUI() ? 'toque para pular' : '[Espaço] pular', VW / 2, VH - bar / 2, { size: 13, color: '#8884aa', alpha: outK });
+  },
+
+  // ---------------- Escolha de rota ----------------
+  drawRoutes(ctx) {
+    this.perkT += Game.dt;
+    ctx.fillStyle = 'rgba(5,3,16,0.8)'; ctx.fillRect(0, 0, VW, VH);
+    txt(ctx, 'ESCOLHA SUA ROTA', VW / 2, 66, { size: 34, weight: 'bold', glow: 18, glowColor: PAL.cyan });
+    txt(ctx, `Próximo: setor ${G.sector + 1}`, VW / 2, 102, { size: 15, color: '#b9b4dd' });
+    const n = this.routes.length, cw = Math.min(420, (VW - 100) / n - 30), ch = Math.min(430, VH - 170), gap = 30;
+    const x0 = VW / 2 - (n * cw + (n - 1) * gap) / 2, y0 = 130;
+    let chosen = null;
+    this.routes.forEach((m, i) => {
+      const k = clamp((this.perkT - i * 0.1) / 0.35, 0, 1), e = easeOutBack(k);
+      const x = x0 + i * (cw + gap), y = y0 + (1 - e) * 120, b = BOSSES[m.boss];
+      ctx.globalAlpha = k;
+      if (UI.button(ctx, x, y, cw, ch, '', { color: m.accent, hotkey: 'Digit' + (i + 1), sound: 'select', r: 18 })) chosen = m;
+      ctx.globalAlpha = k;
+      mapPreview(ctx, m, x + 14, y + 14, cw - 28, ch * 0.34);
+      txt(ctx, m.name, x + cw / 2, y + ch * 0.34 + 46, { size: 22, weight: 'bold', glow: 12, glowColor: m.accent, alpha: k });
+      txt(ctx, m.hazard ? 'PERIGO: ' + m.hazardName.toUpperCase() : 'SEM PERIGOS', x + cw / 2, y + ch * 0.34 + 74, { size: 14, weight: 'bold', color: m.hazard ? PAL.orange : PAL.green, alpha: k });
+      drawLines(ctx, m.desc, x + cw / 2, y + ch * 0.34 + 102, cw - 40, { size: 14, color: '#d6d2f5', alpha: k });
+      txt(ctx, 'CHEFE: ' + b.name, x + cw / 2, y + ch - 62, { size: 14, weight: 'bold', color: b.color, alpha: k });
+      if (m.scrapBonus) txt(ctx, `+${Math.round(m.scrapBonus * 100)}% sucata`, x + cw / 2, y + ch - 38, { size: 14, weight: 'bold', color: PAL.gold, alpha: k });
+      if (!this.touchUI()) txt(ctx, `[${i + 1}]`, x + cw / 2, y + ch - 16, { size: 12, color: '#8884aa', alpha: k });
+      ctx.globalAlpha = 1;
+    });
+    if (chosen) this.chooseRoute(chosen);
   },
 
   drawBanner(ctx) {
@@ -273,7 +437,7 @@ const Play = {
     const n = this.choices.length;
     const title = this.minRarity === 'rare' ? 'RECOMPENSA DO CHEFE' : 'ESCOLHA UM APRIMORAMENTO';
     txt(ctx, title, VW / 2, 70, { size: 34, weight: 'bold', glow: 18, glowColor: PAL.cyan });
-    txt(ctx, 'Os aprimoramentos duram até o fim desta corrida', VW / 2, 108, { size: 15, color: '#b9b4dd' });
+    txt(ctx, 'Aprimoramentos e cartas duram até o fim desta corrida', VW / 2, 108, { size: 15, color: '#b9b4dd' });
 
     const cw = Math.min(270, (VW - 120) / n - 24), ch = 330, gap = 24;
     const total = n * cw + (n - 1) * gap, x0 = VW / 2 - total / 2, y0 = VH / 2 - ch / 2 + 20;
@@ -281,10 +445,19 @@ const Play = {
     this.choices.forEach((p, i) => {
       const k = clamp((this.perkT - i * 0.08) / 0.35, 0, 1), e = easeOutBack(k);
       const x = x0 + i * (cw + gap), y = y0 + (1 - e) * 140;
-      const col = RARITY[p.rarity].color, lvl = perkLevel(p.id);
+      const col = p.isCard ? p.card.color : RARITY[p.rarity].color, lvl = p.isCard ? 0 : perkLevel(p.id);
       ctx.globalAlpha = k;
       if (UI.button(ctx, x, y, cw, ch, '', { color: col, hotkey: 'Digit' + (i + 1), sound: 'select', r: 18 })) chosen = p;
       ctx.globalAlpha = k;
+      if (p.isCard) {
+        drawCard(ctx, p.card, x + 8, y + 30, cw - 16, ch - 70, { glow: 16 });
+        txt(ctx, 'CARTA · custo ' + p.card.cost, x + cw / 2, y + 18, { size: 13, weight: 'bold', color: '#7fe9ff', alpha: k });
+        const copies = Deck.all().filter((id) => id === p.card.id).length;
+        txt(ctx, copies ? `Você tem ${copies} no deck` : 'NOVA NO DECK!', x + cw / 2, y + ch - 30, { size: 13, weight: 'bold', color: copies ? '#a8a4cc' : PAL.green, alpha: k });
+        if (!this.touchUI()) txt(ctx, `[${i + 1}]`, x + cw / 2, y + ch - 10, { size: 12, color: '#8884aa', alpha: k });
+        ctx.globalAlpha = 1;
+        return;
+      }
       // conteúdo do card
       txt(ctx, RARITY[p.rarity].name, x + cw / 2, y + 28, { size: 13, weight: 'bold', color: col, alpha: k });
       ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.6 * k;
@@ -301,7 +474,7 @@ const Play = {
     });
     if (G.rerolls > 0) {
       if (UI.button(ctx, VW / 2 - 130, y0 + ch + 26, 260, 50, `REROLAR (${G.rerolls})`, { color: PAL.purple, icon: 'dice', hotkey: 'KeyR' })) {
-        G.rerolls--; this.choices = rollPerks(G.stats.choices, this.minRarity); this.perkT = 0;
+        G.rerolls--; this.choices = this.rollRewards(this.minRarity); this.perkT = 0;
       }
     }
     if (chosen) this.choosePerk(chosen);
@@ -324,6 +497,14 @@ const Play = {
     if (UI.button(ctx, x, y, w, h, `TREMOR DE TELA: ${st.shake ? 'SIM' : 'NÃO'}`, { size: 17 })) { st.shake = !st.shake; persist(); }
     y += h + 14;
     if (UI.button(ctx, x, y, w, h, 'DESISTIR (guarda a sucata)', { color: PAL.red, size: 16 })) { this.overlay = null; G.player.dead = true; this.endRun(true); }
+    // deck atual
+    const deck = Deck.all().slice().sort();
+    const dw = 58, dh = 78, L = VW / 2 + 190, R = VW - 24, per = Math.max(1, Math.floor((R - L) / (dw + 6)));
+    const dx0 = (L + R) / 2 - (Math.min(per, deck.length) * (dw + 6)) / 2;
+    if (R - L > 190) {
+      txt(ctx, `SEU DECK (${deck.length})`, (L + R) / 2, 150, { size: 14, color: '#a8a4cc', weight: 'bold' });
+      deck.forEach((id, i) => drawCard(ctx, CARD_BY_ID[id], dx0 + (i % per) * (dw + 6), 170 + Math.floor(i / per) * (dh + 6), dw, dh, {}));
+    }
     // resumo de perks
     const ids = Object.keys(G.perks);
     if (ids.length) {

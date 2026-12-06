@@ -30,7 +30,7 @@ const LoadingScreen = {
 
 const Game = {
   screen: LoadingScreen, screenName: 'loading', dt: 0,
-  screens: { menu: MenuScreen, hangar: HangarScreen, ships: ShipsScreen, help: HelpScreen, play: Play, gameover: GameOverScreen },
+  screens: { menu: MenuScreen, hangar: HangarScreen, ships: ShipsScreen, help: HelpScreen, cards: CardsScreen, play: Play, gameover: GameOverScreen },
   set(name, arg) {
     this.screenName = name;
     this.screen = this.screens[name];

@@ -80,7 +80,58 @@ const ENEMY_TYPES = {
       }
     },
   },
+  // ---- perigos dos mapas ----
+  rock: {
+    sprites: [], scale: 1, r: 30, hp: 5, value: 5, scrap: [1, 2], color: '#9a8fb8', boom: 1, hazard: true,
+    init(e) { e.vx = -rand(140, 250); e.vy = rand(-35, 35); e.rot = rand(TAU); e.vr = rand(-1.5, 1.5); e.r = e.w * 0.36; },
+    update(e, dt) { e.rot += e.vr * dt; },
+  },
+  mine: {
+    sprites: [], scale: 1, r: 20, hp: 3, value: 8, scrap: [1, 1], color: PAL.red, boom: 1, hazard: true,
+    init(e) { e.vx = -rand(60, 90); e.armed = 0; e.rot = 0; },
+    update(e, dt) {
+      e.y = e.baseY + Math.sin(e.t * 1.5 + e.phase) * 18; e.rot += dt * 0.8;
+      const p = G.player;
+      if (!e.armed && !p.dead && dist2(e.x, e.y, p.x, p.y) < 120 * 120) { e.armed = 0.7; Sound.play('graze'); }
+      if (e.armed) {
+        e.armed -= dt;
+        if (e.armed <= 0) { mineBlast(e); e.dead = true; }
+      }
+    },
+  },
+  decoy: {
+    sprites: [], scale: 1, r: 40, hp: 10, value: 30, scrap: [1, 2], color: PAL.purple, boom: 1.4, hazard: true,
+    init(e) { e.fireT = rand(0.8, 1.6); e.targetX = rand(VW * 0.55, VW * 0.8); e.alpha = 0.55; },
+    update(e, dt) {
+      e.x = damp(e.x, e.targetX, 2, dt);
+      e.y = damp(e.y, e.baseY + Math.sin(e.t * 1.2 + e.phase) * 60, 3, dt);
+      e.fireT -= dt;
+      if (e.fireT <= 0) { e.fireT = 1.8; const a = e.aim(); for (let i = -1; i <= 1; i++) e.shoot(a + i * 0.2, 250, { color: PAL.purple }); }
+    },
+  },
 };
+
+function mineBlast(e) {
+  for (let i = 0; i < 12; i++) spawnEBullet(e.x, e.y, (i / 12) * TAU, 190, { color: PAL.red });
+  FX.explode(e.x, e.y, PAL.red, 1.2);
+  const p = G.player;
+  if (!p.dead && dist2(e.x, e.y, p.x, p.y) < 85 * 85) p.hurt();
+  Sound.play('kill');
+}
+
+let _mineSpr = null;
+function mineSprite() {
+  if (_mineSpr) return _mineSpr;
+  const c = makeCanvas(56, 56), x = c.getContext('2d');
+  x.translate(28, 28);
+  x.fillStyle = '#5a5470';
+  for (let i = 0; i < 8; i++) { x.save(); x.rotate((i / 8) * TAU); x.fillRect(-3, -26, 6, 12); x.restore(); }
+  const g = x.createRadialGradient(-5, -5, 2, 0, 0, 18);
+  g.addColorStop(0, '#a8a0c8'); g.addColorStop(1, '#2a2440');
+  x.fillStyle = g; x.beginPath(); x.arc(0, 0, 17, 0, TAU); x.fill();
+  x.strokeStyle = '#140c28'; x.lineWidth = 2; x.stroke();
+  return (_mineSpr = c);
+}
 
 class Enemy {
   constructor(type, x, y, o = {}) {
@@ -89,10 +140,10 @@ class Enemy {
     this.x = x; this.y = y; this.baseY = y; this.vx = 0; this.vy = 0; this.t = 0;
     this.phase = o.phase != null ? o.phase : rand(TAU);
     this.elite = o.elite || null;
-    this.key = o.sprite || pick(d.sprites);
-    this.img = IMG[this.key]; this.white = IMG[this.key + 'W'];
+    if (o.img) { this.img = o.img; this.white = o.white || silhouette(o.img); }
+    else { this.key = o.sprite || pick(d.sprites); this.img = IMG[this.key]; this.white = IMG[this.key + 'W']; }
     const big = this.elite ? 1.2 : 1;
-    this.scale = d.scale * big; this.w = this.img.width * this.scale; this.h = this.img.height * this.scale; this.r = d.r * big;
+    this.scale = (o.scale || d.scale) * big; this.w = this.img.width * this.scale; this.h = this.img.height * this.scale; this.r = d.r * big;
     this.maxHp = this.hp = d.hp * Director.hpMul() * (this.elite ? this.elite.hp : 1);
     this.spd = (this.elite && this.elite.spd) || 1;
     this.fireMul = Director.fireMul() * ((this.elite && this.elite.fire) || 1);
@@ -119,7 +170,7 @@ class Enemy {
       ctx.globalAlpha = 1;
     }
     const fl = 0.8 + Math.random() * 0.4, ex = this.x + this.w * 0.45;
-    ctx.drawImage(glowSprite(this.d.color), ex - 8, this.y - 12 * fl, 34 * fl, 24 * fl);
+    if (!this.d.hazard) ctx.drawImage(glowSprite(this.d.color), ex - 8, this.y - 12 * fl, 34 * fl, 24 * fl);
     ctx.globalCompositeOperation = 'source-over';
 
     if (this.type === 'diver' && this.state === 1 && Math.floor(this.tel * 14) % 2 === 0) {
@@ -128,13 +179,27 @@ class Enemy {
       ctx.setLineDash([]);
     }
 
-    ctx.imageSmoothingEnabled = false;
+    ctx.imageSmoothingEnabled = this.d.hazard && this.type !== 'decoy';
     const jx = this.type === 'diver' && this.state === 1 ? rand(-2, 2) : 0;
-    ctx.drawImage(this.img, this.x - this.w / 2 + jx, this.y - this.h / 2, this.w, this.h);
-    if (this.flash > 0) { ctx.globalAlpha = Math.min(1, this.flash / 0.08); ctx.drawImage(this.white, this.x - this.w / 2, this.y - this.h / 2, this.w, this.h); ctx.globalAlpha = 1; }
+    ctx.save();
+    ctx.translate(this.x + jx, this.y);
+    if (this.rot) ctx.rotate(this.rot);
+    if (this.alpha) ctx.globalAlpha = this.alpha * (0.8 + 0.2 * Math.sin(t * 10));
+    ctx.drawImage(this.img, -this.w / 2, -this.h / 2, this.w, this.h);
+    if (this.flash > 0) { ctx.globalAlpha = Math.min(1, this.flash / 0.08); ctx.drawImage(this.white, -this.w / 2, -this.h / 2, this.w, this.h); }
+    ctx.restore();
+    ctx.globalAlpha = 1;
     ctx.imageSmoothingEnabled = true;
+    if (this.type === 'mine') {
+      const on = this.armed ? Math.floor(this.armed * 16) % 2 === 0 : Math.sin(t * 4 + this.phase) > 0;
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.drawImage(glowSprite(this.armed ? '#ffffff' : PAL.red), this.x - 16, this.y - 16, 32, 32);
+      ctx.globalCompositeOperation = 'source-over';
+      if (on) { ctx.fillStyle = this.armed ? '#fff' : PAL.red; ctx.beginPath(); ctx.arc(this.x, this.y, 5, 0, TAU); ctx.fill(); }
+      if (this.armed) { ctx.strokeStyle = rgba(PAL.red, 0.6); ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(this.x, this.y, 85, 0, TAU); ctx.stroke(); }
+    }
 
-    if (this.hp < this.maxHp && this.type !== 'swarm') {
+    if (this.hp < this.maxHp && this.type !== 'swarm' && this.type !== 'mine') {
       const bw = Math.max(36, this.w * 0.8), bx = this.x - bw / 2, by = this.y - this.h / 2 - 12;
       ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(bx - 1, by - 1, bw + 2, 6);
       ctx.fillStyle = this.elite ? this.elite.color : PAL.green;
@@ -145,164 +210,11 @@ class Enemy {
 }
 
 function spawnEnemy(type, x, y, o = {}) {
-  if (!o.noElite && type !== 'swarm' && Math.random() < Director.eliteChance()) o.elite = pick(ELITES);
+  if (!o.noElite && type !== 'swarm' && !ENEMY_TYPES[type].hazard && Math.random() < Director.eliteChance()) o.elite = pick(ELITES);
   const e = new Enemy(type, x, y, o);
   G.enemies.push(e);
   return e;
 }
-
-// ---------- Chefes ----------
-const BOSS_SPRITES = ['black1', 'blue3', 'red3', 'black4', 'blue2'];
-const BOSS_NAMES = ['DREADNOUGHT X-1', 'COLMEIA RUBRA', 'O VIGIA', 'DEVORADOR', 'RAINHA DO ABISMO'];
-
-class Boss {
-  constructor() {
-    const s = G.sector, i = (s - 1) % BOSS_SPRITES.length;
-    this.isBoss = true; this.key = BOSS_SPRITES[i];
-    this.img = IMG[this.key]; this.white = IMG[this.key + 'W'];
-    this.scale = 3; this.w = this.img.width * 3; this.h = this.img.height * 3;
-    this.r = Math.min(this.w, this.h) * 0.42;
-    this.x = VW + this.w; this.homeX = VW - this.w * 0.5 - 70; this.y = VH / 2;
-    this.maxHp = this.hp = 420 * (1 + (s - 1) * 0.9);
-    this.t = 0; this.flash = 0; this.dead = false; this.dying = 0; this.pattern = null; this.idle = 1; this.last = null;
-    this.name = BOSS_NAMES[i] + (s > BOSS_NAMES.length ? ' Ω' : ''); this.entering = true; this.value = 1500 * s;
-    this.color = THEMES[(s - 1) % THEMES.length].accent; this.boomT = 0;
-  }
-  get frac() { return Math.max(0, this.hp / this.maxHp); }
-  get phase() { return this.frac > 0.66 ? 1 : this.frac > 0.33 ? 2 : 3; }
-  aim() { const p = G.player; return Math.atan2(p.y - this.y, p.x - (this.x - this.w * 0.35)); }
-  shoot(a, spd, o) { spawnEBullet(this.x - this.w * 0.35, this.y, a, spd, o); }
-  update(dt) {
-    this.t += dt; this.flash = Math.max(0, this.flash - dt);
-    if (this.dying) return;
-    if (this.entering) {
-      this.x = damp(this.x, this.homeX, 1.4, dt);
-      if (this.x - this.homeX < 8) { this.entering = false; this.t = 0; }
-      return;
-    }
-    const calm = this.pattern && this.pattern.calm ? 0.25 : 1;
-    this.mt = (this.mt || 0) + dt * calm;
-    this.y = VH / 2 + Math.sin(this.mt * 0.55) * VH * 0.27;
-    this.x = this.homeX + Math.sin(this.mt * 0.8) * 40;
-    if (this.pattern) {
-      this.pattern.t += dt;
-      this.pattern.update(dt);
-      if (this.pattern.t >= this.pattern.dur) { this.pattern = null; this.idle = this.phase === 3 ? 0.45 : 0.85; }
-    } else {
-      this.idle -= dt;
-      if (this.idle <= 0) this.nextPattern();
-    }
-  }
-  nextPattern() {
-    let opts = ['spiral', 'fan', 'ring'];
-    if (this.phase >= 2) opts.push('laser', 'summon', 'fan');
-    if (this.phase >= 3) opts.push('spiral', 'laser');
-    opts = opts.filter((o) => o !== this.last);
-    const id = pick(opts);
-    this.last = id;
-    this.pattern = BOSS_PATTERNS[id](this);
-    this.pattern.t = 0;
-  }
-  draw(ctx) {
-    const t = performance.now() / 1000;
-    const shake = this.dying ? rand(-6, 6) : 0;
-    ctx.globalCompositeOperation = 'lighter';
-    ctx.globalAlpha = 0.35 + 0.1 * Math.sin(t * 3);
-    const gs = this.w * 2.2;
-    ctx.drawImage(glowSprite(this.color, 128), this.x - gs / 2, this.y - gs / 2, gs, gs);
-    ctx.globalAlpha = 1;
-    const fl = 0.8 + Math.random() * 0.4;
-    for (const oy of [-0.25, 0.25]) ctx.drawImage(glowSprite(this.color), this.x + this.w * 0.42, this.y + this.h * oy - 22 * fl, 70 * fl, 44 * fl);
-    if (this.pattern && this.pattern.charge) {
-      const c = this.pattern.charge();
-      ctx.drawImage(glowSprite('#ffffff'), this.x - this.w * 0.35 - c * 40, this.y - c * 40, c * 80, c * 80);
-    }
-    ctx.globalCompositeOperation = 'source-over';
-    ctx.imageSmoothingEnabled = false;
-    ctx.drawImage(this.img, this.x - this.w / 2 + shake, this.y - this.h / 2 + shake, this.w, this.h);
-    if (this.flash > 0 || (this.dying && Math.random() < 0.3)) {
-      ctx.globalAlpha = this.dying ? 0.6 : Math.min(1, this.flash / 0.08) * 0.8;
-      ctx.drawImage(this.white, this.x - this.w / 2 + shake, this.y - this.h / 2 + shake, this.w, this.h);
-      ctx.globalAlpha = 1;
-    }
-    ctx.imageSmoothingEnabled = true;
-  }
-}
-
-const BOSS_PATTERNS = {
-  spiral(b) {
-    let a = rand(TAU), et = 0;
-    const arms = b.phase >= 3 ? 3 : 2;
-    return {
-      dur: b.phase >= 3 ? 3.6 : 3,
-      update(dt) {
-        et -= dt;
-        while (et <= 0) {
-          et += 0.075;
-          for (let i = 0; i < arms; i++) b.shoot(a + (i * TAU) / arms, 200, { color: PAL.purple });
-          a += 0.24;
-        }
-      },
-    };
-  },
-  fan(b) {
-    let et = 0.2, n = 0;
-    const count = b.phase >= 2 ? 9 : 7;
-    return {
-      dur: 2.5,
-      update(dt) {
-        et -= dt;
-        if (et <= 0 && n < 4) {
-          et = 0.5; n++;
-          const base = b.aim();
-          for (let i = 0; i < count; i++) b.shoot(base + (i - (count - 1) / 2) * 0.13, 300, { color: PAL.pink });
-          Sound.play('eshoot');
-        }
-      },
-    };
-  },
-  ring(b) {
-    let et = 0, n = 0;
-    return {
-      dur: 2.3,
-      update(dt) {
-        et -= dt;
-        if (et <= 0 && n < 3) {
-          et = 0.6; n++;
-          const cnt = 22;
-          for (let i = 0; i < cnt; i++) b.shoot(((i + (n % 2) * 0.5) / cnt) * TAU, 170, { color: PAL.orange, r: 9 });
-          FX.ring(b.x - b.w * 0.35, b.y, PAL.orange, 20, 140, 0.4, 4);
-        }
-      },
-    };
-  },
-  laser(b) {
-    const beam = { x: 0, y: 0, a: b.aim(), state: 'warn', t: 0, dead: false };
-    G.beams.push(beam);
-    Sound.play('charge');
-    let fired = false;
-    return {
-      dur: 2.1, calm: true,
-      charge() { return beam.t < 1.1 ? beam.t / 1.1 : 0; },
-      update(dt) {
-        beam.x = b.x - b.w * 0.35; beam.y = b.y; beam.t += dt;
-        if (beam.t < 0.8) beam.a += clamp(angleDiff(beam.a, b.aim()), -2.5 * dt, 2.5 * dt);
-        else if (beam.t >= 1.1 && beam.t < 1.9) {
-          if (!fired) { fired = true; beam.state = 'fire'; Sound.play('laser'); FX.shake(0.45); }
-          FX.spark(beam.x, beam.y, PAL.pink, 2, 300, 0.3, 2);
-        } else if (beam.t >= 1.9) beam.dead = true;
-        if (b.dying) beam.dead = true;
-      },
-    };
-  },
-  summon(b) {
-    const type = Math.random() < 0.5 ? 'diver' : 'swarm';
-    const n = type === 'diver' ? 3 : 6;
-    for (let i = 0; i < n; i++) spawnEnemy(type, b.x - b.w * 0.2 + i * 30, clamp(b.y + rand(-140, 140), 60, VH - 60), { noElite: true, phase: i * 0.45 });
-    FX.ring(b.x, b.y, b.color, 30, 200, 0.5, 6);
-    return { dur: 0.8, update() {} };
-  },
-};
 
 function drawBeams(ctx) {
   for (const bm of G.beams) {

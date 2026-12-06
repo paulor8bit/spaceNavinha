@@ -43,7 +43,7 @@ function silhouetteDark(id) { return _dark[id] || (_dark[id] = silhouette(SHIP_S
 // ---------------- Menu principal ----------------
 const MenuScreen = {
   t: 0,
-  enter() { this.t = 0; UI.resetFocus(); Sound.playMusic('menu'); Background.setTheme(0, true); Background.warpTarget = 0; Background.speedMul = 1; Background.camTarget = 0; Background.cruise = 1; },
+  enter() { this.t = 0; UI.resetFocus(); Sound.playMusic('menu'); Background.setTheme(MAPS[0], true); Background.warpTarget = 0; Background.speedMul = 1; Background.camTarget = 0; Background.cruise = 1; },
   update(dt) { this.t += dt; Background.update(dt); FX.update(dt); },
   draw(ctx) {
     Background.draw(ctx);
@@ -59,16 +59,19 @@ const MenuScreen = {
     drawTitle(ctx, 'Space Navinha', VW / 2, 60 + k * 60, 96);
     txt(ctx, 'ROGUELIKE ESPACIAL', VW / 2, 200, { size: 18, weight: 'bold', color: PAL.cyan, alpha: k, glow: 12 });
 
-    const w = 340, h = 58, x = VW / 2 - w / 2;
-    let y = 250;
+    const w = 340, h = 54, x = VW / 2 - w / 2;
+    let y = 238;
     if (UI.button(ctx, x, y, w, h, 'JOGAR', { primary: true, color: PAL.pink, size: 24 })) Trans.go(() => { Play.start(); Game.set('play'); });
-    y += h + 14;
+    y += h + 12;
     const affordable = META.some((m) => metaLvl(m.id) < m.max && SAVE.scrap >= metaCost(m, metaLvl(m.id)));
     if (UI.button(ctx, x, y, w, h, 'HANGAR', { sub: affordable ? 'Há melhorias disponíveis!' : 'Atributos permanentes', subColor: affordable ? PAL.gold : null })) Trans.go(() => Game.set('hangar'));
-    y += h + 14;
+    y += h + 12;
     const sh = SHIPS.find((s) => s.id === SAVE.ship);
     if (UI.button(ctx, x, y, w, h, 'NAVES', { sub: `Selecionada: ${sh ? sh.name : ''}` })) Trans.go(() => Game.set('ships'));
-    y += h + 14;
+    y += h + 12;
+    const newCard = CARDS.some((c) => !cardUnlocked(c) && SAVE.scrap >= c.unlock);
+    if (UI.button(ctx, x, y, w, h, 'CARTAS', { sub: newCard ? 'Há cartas para liberar!' : `${CARDS.filter(cardUnlocked).length}/${CARDS.length} liberadas`, subColor: newCard ? PAL.gold : null })) Trans.go(() => Game.set('cards'));
+    y += h + 12;
     if (UI.button(ctx, x, y, w, h, 'COMO JOGAR', {})) Trans.go(() => Game.set('help'));
 
     // opções rápidas
@@ -203,6 +206,50 @@ const ShipsScreen = {
   },
 };
 
+// ---------------- Coleção de cartas ----------------
+const CardsScreen = {
+  enter() { UI.resetFocus(); },
+  update(dt) { Background.update(dt); FX.update(dt); },
+  draw(ctx) {
+    Background.draw(ctx);
+    ctx.fillStyle = 'rgba(5,3,16,0.6)'; ctx.fillRect(0, 0, VW, VH);
+    if (backButton(ctx)) Trans.go(() => Game.set('menu'));
+    txt(ctx, 'CARTAS', VW / 2, 46, { size: 44, font: FONT_TITLE, glow: 18, glowColor: PAL.purple });
+    txt(ctx, 'Cartas liberadas podem aparecer como recompensa nas corridas', VW / 2, 86, { size: 15, color: '#b9b4dd' });
+    scrapBadge(ctx, VW - 24, 46);
+
+    const cols = 7, gap = 12, cw = Math.min(160, (VW - 60 - gap * (cols - 1)) / cols), ch = cw * 1.36;
+    const x0 = VW / 2 - (cols * cw + (cols - 1) * gap) / 2, y0 = 112;
+    CARDS.forEach((c, i) => {
+      const x = x0 + (i % cols) * (cw + gap), y = y0 + Math.floor(i / cols) * (ch + gap);
+      const un = cardUnlocked(c), can = !un && SAVE.scrap >= c.unlock;
+      if (UI.button(ctx, x, y, cw, ch, '', { color: un ? c.color : '#5c5a7a', r: 14, sound: un ? 'click' : null })) {
+        if (can) {
+          SAVE.scrap -= c.unlock; SAVE.cards[c.id] = true; persist();
+          Sound.play('unlock'); FX.ring(x + cw / 2, y + ch / 2, c.color, 20, 160, 0.6, 8); FX.glow(x + cw / 2, y + ch / 2, c.color, 12, 200, 0.6, 30);
+        } else if (!un) Sound.play('deny');
+      }
+      drawCard(ctx, c, x, y, cw, ch, { locked: !un, dim: !un && !can });
+      if (!un) {
+        const px = x + 46, pw = cw - 54, py = y + 10;
+        roundRect(ctx, px, py, pw, 24, 12);
+        ctx.fillStyle = can ? 'rgba(60,45,0,0.85)' : 'rgba(0,0,0,0.7)'; ctx.fill();
+        ctx.strokeStyle = can ? PAL.gold : '#5c5a7a'; ctx.lineWidth = 1.5; ctx.stroke();
+        drawIcon(ctx, can ? 'coin' : 'lock', px + 14, py + 12, 13, can ? PAL.gold : '#8884aa');
+        txt(ctx, can ? `LIBERAR ${c.unlock}` : String(c.unlock), px + pw / 2 + 8, py + 13, { size: 11, weight: 'bold', color: can ? PAL.gold : '#8884aa' });
+      }
+    });
+    FX.drawAbove(ctx);
+
+    // deck inicial da nave selecionada
+    const sh = SHIPS.find((s) => s.id === SAVE.ship) || SHIPS[0];
+    const dy = y0 + 2 * (ch + gap) + 22;
+    txt(ctx, `DECK INICIAL · ${sh.name}`, VW / 2, dy, { size: 16, weight: 'bold', color: PAL.cyan });
+    const dw = 70, dh = 94, n = sh.deck.length, dx0 = VW / 2 - (n * dw + (n - 1) * 8) / 2;
+    sh.deck.forEach((id, i) => drawCard(ctx, CARD_BY_ID[id], dx0 + i * (dw + 8), dy + 16, dw, dh, {}));
+  },
+};
+
 // ---------------- Como jogar ----------------
 const HelpScreen = {
   enter() { UI.resetFocus(); },
@@ -224,23 +271,23 @@ const HelpScreen = {
     let cy = sec(x1, y + 30, 'COMPUTADOR', [
       '• WASD ou setas: mover   • Shift: modo precisão (mais lento)',
       '• Tiro automático (ou Espaço, se desligado nas opções)',
-      '• X: Pulso EMP — limpa as balas próximas e causa dano',
-      '• Esc / P / Enter: pausar   • 1–4: escolher aprimoramento',
+      '• 1, 2, 3 (ou J, K, L): usar as cartas da mão',
+      '• Esc / P / Enter: pausar   • 1–4: escolher recompensa',
     ], PAL.cyan);
     sec(x1, cy + 22, 'CELULAR', [
       '• Jogue com o celular deitado (paisagem)',
       '• Arraste o dedo em QUALQUER lugar para mover — a nave segue o movimento',
-      '• O tiro é automático   • Botão EMP no canto inferior direito',
+      '• O tiro é automático   • Toque nas cartas (embaixo) para usar poderes',
     ], PAL.cyan);
     cy = sec(x2, y + 30, 'ROGUELIKE', [
-      '• Cada corrida tem setores com 4 ondas e um CHEFE no final.',
-      '• Ao fim de cada onda escolha 1 de 3 aprimoramentos (comum, raro ou épico). Combine-os para criar builds!',
-      '• Inimigos elite (com aura) são mais fortes e soltam mais sucata.',
+      '• Cada setor tem 4 ondas e um CHEFE com habilidade própria. Depois dele, escolha a rota: cada mapa tem um perigo diferente.',
+      '• Após cada onda escolha um aprimoramento ou uma CARTA nova para o deck.',
+      '• CARTAS: a mão tem 3 cartas; usar gasta energia, que recarrega com o tempo, abates e raspões.',
     ], PAL.pink);
     sec(x2, cy + 22, 'PROGRESSÃO', [
       '• A sucata coletada é sua mesmo se você morrer: use no HANGAR para melhorar atributos permanentes.',
-      '• Conquistas desbloqueiam novas NAVES.',
-      '• Passar perto de balas inimigas ("raspão") carrega o EMP. A bolinha rosa no centro da nave é o único ponto vulnerável!',
+      '• Conquistas desbloqueiam NAVES (cada uma com seu deck inicial). Libere novas CARTAS com sucata.',
+      '• A bolinha rosa no centro da nave é o único ponto vulnerável!',
     ], PAL.pink);
   },
 };

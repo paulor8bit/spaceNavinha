@@ -43,10 +43,12 @@ function updateProjectiles(dt) {
       FX.glow(b.x - b.vx * 0.02, b.y - b.vy * 0.02, PAL.orange, 1, 30, 0.3, 16);
     }
     b.x += b.vx * dt; b.y += b.vy * dt; b.life -= dt;
+    if (b.kind === 'plasma') { FX.glow(b.x, b.y, '#ff5ad1', 1, 40, 0.3, 26); if (b.life <= 0) { explodePlasma(b); continue; } }
     if (b.life <= 0 || b.x > VW + 60 || b.x < -60 || b.y < -60 || b.y > VH + 60) b.dead = true;
   }
+  const slow = G.timewarp > 0 ? 0.3 : 1;
   for (const b of G.eBullets) {
-    b.x += b.vx * dt; b.y += b.vy * dt;
+    b.x += b.vx * dt * slow; b.y += b.vy * dt * slow;
     if (b.x < -40 || b.x > VW + 120 || b.y < -40 || b.y > VH + 40) b.dead = true;
   }
 }
@@ -54,6 +56,12 @@ function updateProjectiles(dt) {
 function drawPBullets(ctx) {
   ctx.globalCompositeOperation = 'lighter';
   for (const b of G.pBullets) {
+    if (b.kind === 'plasma') {
+      const s = 46 + Math.sin(performance.now() / 50) * 6;
+      ctx.drawImage(glowSprite('#ff5ad1', 128), b.x - s, b.y - s, s * 2, s * 2);
+      ctx.drawImage(glowSprite('#ffffff'), b.x - 16, b.y - 16, 32, 32);
+      continue;
+    }
     if (b.kind === 'missile') {
       ctx.drawImage(glowSprite(PAL.orange), b.x - 20, b.y - 20, 40, 40);
       ctx.save(); ctx.translate(b.x, b.y); ctx.rotate(b.ang);
@@ -112,7 +120,7 @@ function updatePickups(dt) {
 function collectPickup(k) {
   const p = G.player, s = G.stats;
   switch (k.type) {
-    case 'scrap': G.scrap += k.value * s.scrapMul; Sound.play('pickup'); FX.glow(k.x, k.y, PAL.gold, 2, 60, 0.3, 18); break;
+    case 'scrap': G.scrap += k.value * s.scrapMul * (1 + (G.map.scrapBonus || 0)); Sound.play('pickup'); FX.glow(k.x, k.y, PAL.gold, 2, 60, 0.3, 18); break;
     case 'heal':
       if (p.hp < s.maxHp) { p.hp++; FX.text(p.x, p.y - 50, '+1 HP', PAL.green, 20); } else { G.score += 200; FX.text(p.x, p.y - 50, '+200', PAL.green, 18); }
       FX.ring(p.x, p.y, PAL.green, 20, 80, 0.4, 4); Sound.play('heal'); break;

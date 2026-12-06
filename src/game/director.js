@@ -19,12 +19,15 @@ function createRun() {
     sector: 1, wave: 0, wavesPerSector: 4, phase: 'intro', phaseT: 0, budget: 0, waveBudget: 1, spawnT: 0,
     score: 0, scrap: 0, kills: 0, elites: 0, bosses: 0, time: 0, combo: 0, comboT: 0, bestCombo: 0,
     perks: {}, rerolls: stats.rerolls, banner: null, magnetAll: false, afterPerk: null, ended: false,
+    map: MAPS[0], visited: [MAPS[0].id], strikes: [], turrets: [], vortices: [], timewarp: 0, cardsPlayed: 0, intro: null,
   };
   G.player = new Player(stats, ship);
   const starts = (ship.startPerks || []).slice();
   for (let i = 0; i < metaLvl('arsenal'); i++) starts.push(pick(PERKS.filter((p) => p.rarity === 'common')).id);
   for (const id of starts) applyPerk(PERK_BY_ID[id]);
   G.player.hp = G.stats.maxHp;
+  Deck.init(ship.deck || SHIPS[0].deck);
+  Hazards.reset();
 }
 
 const Director = {
@@ -32,13 +35,13 @@ const Director = {
   bspd() { return 1 + Math.min(0.6, (G.sector - 1) * 0.1); },
   fireMul() { return 1 + Math.min(1.2, (G.sector - 1) * 0.15) + (G.wave - 1) * 0.04; },
   eliteChance() { return Math.min(0.35, 0.02 + (G.sector - 1) * 0.07 + G.wave * 0.012); },
-  theme() { return THEMES[(G.sector - 1) % THEMES.length]; },
+  theme() { return G.map; },
 
   setPhase(p) { G.phase = p; G.phaseT = 0; },
   banner(title, sub, color, dur = 2) { G.banner = { title, sub, color, t: 0, dur }; },
 
   start() {
-    Background.setTheme(0, true);
+    Background.setTheme(G.map, true);
     Background.warpTarget = 0;
     this.startWave();
   },
@@ -70,7 +73,15 @@ const Director = {
         break;
       case 'clear': if (G.phaseT > 1.6) { G.magnetAll = false; this.openPerk(G.wave >= G.wavesPerSector ? 'boss' : 'wave'); } break;
       case 'bossWarn':
-        if (G.phaseT > 3) { G.boss = new Boss(); G.enemies.push(G.boss); this.setPhase('boss'); }
+        if (G.phaseT > 1.6 && !G.intro) { G.intro = { def: BOSSES[G.map.boss], t: 0, skip: false }; Sound.play('boss'); Sound.setDuck(0.3); }
+        if (G.intro) {
+          G.intro.t += dt;
+          if (G.intro.t > 5 || G.intro.skip) {
+            G.intro = null; Sound.setDuck(1);
+            G.boss = new Boss(G.map.boss); G.enemies.push(G.boss); this.setPhase('boss');
+            FX.shake(0.6); FX.flash(G.boss.color, 0.3);
+          }
+        }
         break;
       case 'bossDead': this.bossDeathSeq(dt); break;
       case 'warp': if (G.phaseT > 2.4) { Background.warpTarget = 0; this.startWave(); } break;
@@ -92,7 +103,7 @@ const Director = {
   waveClear() {
     this.setPhase('clear');
     G.magnetAll = true;
-    const bonus = Math.round((10 + G.sector * 5 + G.wave * 3) * G.stats.scrapMul);
+    const bonus = Math.round((10 + G.sector * 5 + G.wave * 3) * G.stats.scrapMul * (1 + G.map.scrapBonus));
     G.scrap += bonus;
     G.score += 250 * G.sector;
     const p = G.player;
@@ -114,13 +125,21 @@ const Director = {
       this.banner('ALERTA', 'CHEFE SE APROXIMANDO', PAL.red, 3);
       Sound.play('warning');
     } else if (n === 'sector') {
-      G.sector++; G.wave = 0;
-      Background.setTheme(G.sector - 1);
-      Background.warpTarget = 1;
-      this.setPhase('warp');
-      this.banner(`SETOR ${G.sector}`, this.theme().name, this.theme().accent, 2.3);
-      Sound.play('charge');
+      this.setPhase('route');
+      Play.openRoutes();
     } else this.startWave();
+  },
+
+  chooseRoute(m) {
+    G.sector++; G.wave = 0;
+    G.map = m; G.visited.push(m.id);
+    Background.setTheme(m);
+    Background.warpTarget = 1;
+    Hazards.reset();
+    G.strikes = [];
+    this.setPhase('warp');
+    this.banner(`SETOR ${G.sector}`, `${m.name} · ${m.hazardName}`, m.accent, 2.3);
+    Sound.play('charge');
   },
 
   onBossKilled(b) {
@@ -131,6 +150,9 @@ const Director = {
     for (const bm of G.beams) bm.dead = true;
     G.bosses++;
     G.score += b.value;
+    b.pull = 0; b.pullBase = 0;
+    for (const e of G.enemies) if (e !== b && (e.owner === b || e.type === 'decoy')) { e.dead = true; FX.explode(e.x, e.y, b.color, 0.8); }
+    G.strikes = G.strikes.filter((s) => !s.hostile);
     FX.flash('#ffffff', 0.5); FX.hitstop = 0.15;
     Sound.play('bigboom');
   },

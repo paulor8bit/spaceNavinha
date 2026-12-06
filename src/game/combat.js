@@ -21,8 +21,7 @@ function killEnemy(e) {
   if (e.elite) G.elites++;
   G.combo++; G.comboT = 2.6; G.bestCombo = Math.max(G.bestCombo, G.combo);
   G.score += Math.round(e.value * comboMult());
-  const p = G.player;
-  p.bomb = Math.min(1, p.bomb + 0.035 * G.stats.bombRate * (e.elite ? 3 : 1));
+  Deck.gain((e.elite ? 0.6 : e.d.hazard ? 0.05 : 0.12) * G.stats.energyRate);
   const col = e.elite ? e.elite.color : e.d.color;
   FX.explode(e.x, e.y, col, e.d.boom * (e.elite ? 1.3 : 1));
   if (e.elite || e.type === 'tank') FX.hitstop = Math.max(FX.hitstop, 0.04);
@@ -35,6 +34,7 @@ function killEnemy(e) {
   else if (Math.random() < 0.012 * m) spawnPickup('shield', e.x, e.y);
   else if (Math.random() < 0.004 * m) spawnPickup('star', e.x, e.y);
 
+  if (e.type === 'mine') { for (let i = 0; i < 8; i++) spawnEBullet(e.x, e.y, (i / 8) * TAU + 0.2, 170, { color: PAL.red }); }
   if (e.elite && e.elite.volatile) {
     for (let i = 0; i < 10; i++) spawnEBullet(e.x, e.y, (i / 10) * TAU + rand(0.3), 180, { color: PAL.orange });
   }
@@ -67,6 +67,22 @@ const Combat = {
   update() {
     const p = G.player, E = G.enemies;
 
+    // orbes de escudo do chefe bloqueiam tiros
+    const boss = G.boss;
+    if (boss && boss.nodes && !boss.dying && !boss.entering) {
+      for (const n of boss.nodes) {
+        if (n.dead) continue;
+        const np = boss.def.nodePos(boss, n);
+        for (const b of G.pBullets) {
+          if (b.dead || dist2(b.x, b.y, np.x, np.y) > (b.r + 17) ** 2) continue;
+          if (b.kind === 'plasma') { explodePlasma(b); n.hp -= 9 * G.stats.damage; }
+          else { b.dead = true; n.hp -= b.dmg; }
+          FX.spark(b.x, b.y, boss.color, 5, 250, 0.25, 2); Sound.play('hit');
+          if (n.hp <= 0) { n.dead = true; FX.explode(np.x, np.y, boss.color, 1); break; }
+        }
+      }
+    }
+
     // projéteis do jogador x inimigos
     for (const b of G.pBullets) {
       if (b.dead) continue;
@@ -74,6 +90,7 @@ const Combat = {
         if (e.dead || e.dying || e.entering || b.hits.includes(e)) continue;
         const rr = e.r + b.r;
         if (dist2(b.x, b.y, e.x, e.y) < rr * rr) {
+          if (b.kind === 'plasma') { explodePlasma(b); break; }
           b.hits.push(e);
           bulletHit(b, e);
           if (b.pierce-- <= 0) { b.dead = true; break; }
@@ -97,7 +114,7 @@ const Combat = {
         if (p.inv <= 0 && p.star <= 0 && !p.entering) { b.dead = true; FX.spark(b.x, b.y, b.color, 8, 250, 0.3, 2); p.hurt(); }
       } else if (!b.grazed && d2 < (rr + 26) ** 2) {
         b.grazed = true;
-        p.bomb = Math.min(1, p.bomb + 0.012 * G.stats.bombRate);
+        Deck.gain(0.08 * G.stats.energyRate);
         G.score += 3;
         FX.spark(p.x, p.y, '#ffffff', 2, 160, 0.2, 1.5);
         Sound.play('graze');

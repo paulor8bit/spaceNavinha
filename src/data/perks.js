@@ -8,7 +8,8 @@ const PERKS = [
   { id: 'magnet',    name: 'Ímã Quântico',        icon: 'magnet',  rarity: 'common', max: 3, desc: '+60% de alcance de coleta.', apply: (s) => { s.magnet *= 1.6; } },
   { id: 'velocity',  name: 'Projéteis Velozes',   icon: 'arrows',  rarity: 'common', max: 3, desc: '+30% vel. dos projéteis e +10% de dano.', apply: (s) => { s.bulletSpeed *= 1.3; s.damage *= 1.1; } },
   { id: 'greed',     name: 'Contrabandista',      icon: 'coin',    rarity: 'common', max: 3, desc: '+35% de sucata nesta corrida.', apply: (s) => { s.scrapMul += 0.35; } },
-  { id: 'emp',       name: 'Capacitor EMP',       icon: 'burst',   rarity: 'common', max: 3, desc: 'O Pulso EMP recarrega 40% mais rápido.', apply: (s) => { s.bombRate *= 1.4; } },
+  { id: 'energy',    name: 'Capacitor',           icon: 'burst',   rarity: 'common', max: 3, desc: '+30% de recarga de energia e +1 energia máxima.', apply: (s) => { s.energyRate *= 1.3; s.energyMax += 1; } },
+  { id: 'hand',      name: 'Mão Extra',           icon: 'cards',   rarity: 'epic',   max: 1, desc: '+1 carta na mão.', apply: (s) => { s.handSize += 1; Deck.fill(); } },
   { id: 'multi',     name: 'Multitiro',           icon: 'spread',  rarity: 'rare',   max: 4, desc: '+1 projétil por disparo.', apply: (s) => { s.shots += 1; } },
   { id: 'pierce',    name: 'Perfurante',          icon: 'pierce',  rarity: 'rare',   max: 3, desc: 'Projéteis atravessam +1 inimigo.', apply: (s) => { s.pierce += 1; } },
   { id: 'crit',      name: 'Olho de Águia',       icon: 'crit',    rarity: 'rare',   max: 4, desc: '+10% de chance crítica e +25% de dano crítico.', apply: (s) => { s.crit += 0.1; s.critMul += 0.25; } },
@@ -64,7 +65,7 @@ function buildStats(ship) {
     shieldStart: metaLvl('shield'), shieldMax: 2 + metaLvl('shield'), shieldRegen: 0,
     rear: 0, missiles: 0, drones: 0, explosive: 0, chain: 0,
     waveHeal: 0, healDrop: 0.025,
-    bombRate: 1 + 0.2 * metaLvl('emp'), bombStart: 0.5 + 0.12 * metaLvl('emp'),
+    energyRate: 1 + 0.15 * metaLvl('emp'), energyStart: 3 + metaLvl('emp'), energyMax: 6, handSize: 3,
     revive: metaLvl('phoenix') + (ship.revive || 0),
     rerolls: metaLvl('reroll'), choices: 3 + metaLvl('choices'),
   };

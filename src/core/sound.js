@@ -138,6 +138,8 @@ const Sound = {
       case 'shield': if (!this.buf('shieldDown', 0.7)) this.tone('sine', 1200, 200, 0.3, 0.15); break;
       case 'shieldUp': this.tone('sine', 400, 1600, 0.25, 0.08); break;
       case 'bomb': this.noise(1.0, 0.6, 'lowpass', 5000, 80); this.tone('sine', 220, 30, 0.9, 0.5); this.tone('square', 900, 100, 0.4, 0.07); break;
+      case 'card': this.noise(0.18, 0.12, 'bandpass', 1200, 4000); this.tone('triangle', 660, 1320, 0.12, 0.07); break;
+      case 'boss': this.tone('sawtooth', 110, 55, 1.6, 0.2); this.tone('square', 220, 110, 1.6, 0.06); this.noise(1.6, 0.25, 'lowpass', 600, 80); break;
       case 'click': this.tone('square', 660, 990, 0.05, 0.045); break;
       case 'select': this.tone('triangle', 880, 1320, 0.09, 0.08); break;
       case 'deny': this.tone('square', 200, 140, 0.15, 0.06); break;

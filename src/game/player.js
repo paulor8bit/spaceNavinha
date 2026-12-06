@@ -12,7 +12,7 @@ class Player {
     this.r = 9; this.bodyR = 26;
     this.hp = stats.maxHp; this.shield = stats.shieldStart;
     this.inv = 2.5; this.fireT = 0.4; this.missileT = 1.2; this.droneT = 0; this.droneA = 0; this.regenT = 0;
-    this.bomb = Math.min(1, stats.bombStart); this.tilt = 0; this.flash = 0; this.dead = false;
+    this.overclock = 0; this.laserT = 0; this.blades = 0; this.tilt = 0; this.flash = 0; this.dead = false;
     this.star = 0; this.muzzle = 0; this.revives = stats.revive; this.entering = true;
   }
 
@@ -54,7 +54,8 @@ class Player {
     // tiro principal
     const firing = SAVE.settings.autoFire || Input.lastType === 'touch' || Input.down('Space', 'KeyJ', 'KeyZ');
     this.fireT -= dt;
-    if (firing && this.fireT <= 0 && !this.entering) { this.fireT = Math.max(0, this.fireT) + s.fireDelay; this.fire(); }
+    this.overclock = Math.max(0, this.overclock - dt);
+    if (firing && this.fireT <= 0 && !this.entering && this.laserT <= 0) { this.fireT = Math.max(0, this.fireT) + s.fireDelay * (this.overclock > 0 ? 0.5 : 1); this.fire(); }
     if (this.fireT < -0.5) this.fireT = 0;
 
     // mísseis
@@ -106,13 +107,6 @@ class Player {
     for (let i = 0; i < s.rear; i++) spawnPBullet(this.x - this.w * 0.35, this.y + (s.rear > 1 ? (i ? 10 : -10) : 0), Math.PI);
     this.muzzle = 0.05;
     Sound.play('shoot');
-  }
-
-  useBomb() {
-    if (this.dead || this.bomb < 1 || this.entering) return false;
-    this.bomb = 0;
-    triggerEMP(this.x, this.y, 1);
-    return true;
   }
 
   hurt() {
