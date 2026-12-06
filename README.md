@@ -27,9 +27,9 @@ Depois de cada chefe você escolhe a **rota** entre dois mapas. Cada um tem visu
 | Mapa | Perigo | Chefe |
 |---|---|---|
 | Nebulosa Azul | — | Dreadnought X-1 |
-| Cinturão de Asteroides | asteroides | Colmeia Rubra |
+| Cinturão Carmesim | asteroides | Colmeia Rubra |
 | Coroa Solar | erupções solares | O Vigia |
-| Campo Minado | minas | Devorador |
+| Campo Minado Esmeralda | minas | Devorador |
 | Horizonte de Eventos | buraco negro | Rainha do Abismo |
 | Tempestade Iônica | raios iônicos | Titã Iônico |
 
