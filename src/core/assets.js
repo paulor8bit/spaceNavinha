@@ -16,7 +16,7 @@ const IMG_SRC = {
   icStar: 'assets/images/upgrades/Invencible_Bonus.png',
 };
 const SND_SRC = {
-  explosion: 'assets/sounds/explosion.mp3', shieldDown: 'assets/sounds/end_shield.mp3', upgrade: 'assets/sounds/upgradeAdded.ogg',
+  explosion: 'assets/sounds/explosion.mp3', shieldDown: 'assets/sounds/end_shield.mp3', upgrade: 'assets/sounds/upgradeAdded.mp3',
   life: 'assets/sounds/life.mp3', gameOver: 'assets/sounds/game-over.mp3',
 };
 const ENEMY_KEYS = ['red1', 'red2', 'red3', 'red4', 'red5', 'blue2', 'blue3', 'blue4', 'blue5', 'black1', 'black2', 'black3', 'black4', 'black5'];
