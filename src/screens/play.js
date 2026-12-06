@@ -87,6 +87,7 @@ const Play = {
     if (!G.player.dead) G.time += sdt;
     this.hintT += dt;
 
+    Background.follow(G.player, sdt);
     Background.update(sdt);
     G.player.update(sdt);
     Director.update(sdt);
@@ -119,6 +120,7 @@ const Play = {
     drawEBullets(ctx);
     drawBeams(ctx);
     FX.drawAbove(ctx);
+    Background.drawForeground(ctx);
     if (G.emp) {
       ctx.globalCompositeOperation = 'lighter';
       ctx.globalAlpha = 0.25 * (1 - G.emp.r / G.emp.max);

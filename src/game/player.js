@@ -92,7 +92,7 @@ class Player {
 
     // rastro do motor
     const ex = this.x - this.w * 0.42, ey = this.y + Math.sin(this.tilt) * -10;
-    FX.glow(ex, ey, Math.random() < 0.5 ? PAL.cyan : '#4f8bff', 1, 30, 0.35, 22, -rand(220, 380), rand(-20, 20));
+    FX.glow(ex, ey, Math.random() < 0.5 ? PAL.cyan : '#4f8bff', 1, 30, 0.35, 22, -rand(420, 650), rand(-20, 20));
     if (this.star > 0) FX.glow(this.x + rand(-30, 30), this.y + rand(-25, 25), PAL.gold, 1, 40, 0.4, 24);
   }
 

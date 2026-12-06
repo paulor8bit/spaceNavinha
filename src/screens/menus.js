@@ -43,7 +43,7 @@ function silhouetteDark(id) { return _dark[id] || (_dark[id] = silhouette(SHIP_S
 // ---------------- Menu principal ----------------
 const MenuScreen = {
   t: 0,
-  enter() { this.t = 0; UI.resetFocus(); Sound.playMusic('menu'); Background.setTheme(0, true); Background.warpTarget = 0; Background.speedMul = 1.5; },
+  enter() { this.t = 0; UI.resetFocus(); Sound.playMusic('menu'); Background.setTheme(0, true); Background.warpTarget = 0; Background.speedMul = 1; Background.camTarget = 0; Background.cruise = 1; },
   update(dt) { this.t += dt; Background.update(dt); FX.update(dt); },
   draw(ctx) {
     Background.draw(ctx);
@@ -52,6 +52,7 @@ const MenuScreen = {
     if (Math.random() < 0.6) FX.glow(sx - 50, sy, Math.random() < 0.5 ? PAL.cyan : PAL.blue, 1, 20, 0.5, 26, -320, rand(-20, 20));
     FX.drawAbove(ctx);
     drawShipPreview(ctx, SAVE.ship, sx, sy, 4.5, false);
+    Background.drawForeground(ctx);
     Background.drawVignette(ctx);
 
     const k = easeOutCubic(Math.min(1, this.t / 1.2));
