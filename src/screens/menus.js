@@ -91,7 +91,11 @@ const MenuScreen = {
       if (UI.button(ctx, ox, oy, ws[i], oh, label, { size: 12, color: mode ? (st.mode3d ? PAL.orange : PAL.cyan) : '#9a95c8', sound: 'select' })) { fn(); persist(); }
       ox += ws[i] + 10;
     });
-    if (st.mode3d) txt(ctx, 'Modo 3D experimental: voo livre 360°. Pilote com o mouse/WASD ou arrastando o dedo.', VW / 2, oy - 14, { size: 12, color: PAL.orange });
+    if (st.mode3d) {
+      txt(ctx, 'Modo 3D experimental: voo livre 360°. Pilote com o mouse/WASD ou arrastando o dedo.', VW / 2, oy - 14, { size: 12, color: PAL.orange });
+      const sv = st.sens3d ?? 1;
+      if (UI.button(ctx, VW / 2 - 130, oy - 66, 260, 34, `SENSIBILIDADE 3D: ${['BAIXA', 'MÉDIA', 'ALTA'][sv]}`, { size: 12, color: PAL.orange, sound: 'select' })) { st.sens3d = (sv + 1) % 3; persist(); }
+    }
 
     scrapBadge(ctx, VW - 24, 44);
     const s = SAVE.stats;
@@ -290,7 +294,7 @@ const HelpScreen = {
       '• Jogue com o celular deitado (paisagem)',
       '• Arraste o dedo em QUALQUER lugar para mover — a nave segue o movimento',
       '• O tiro é automático   • Toque nas cartas (embaixo) para usar poderes',
-      '• MODO 3D (experimental, em Opções): mouse/WASD giram a nave 360°, Q/E inclinam, Shift = turbo; no celular, joystick + botão turbo',
+      '• MODO 3D (experimental, em Opções): mouse/WASD giram a nave 360°, Q/E inclinam, Shift = turbo; no celular, joystick + botão turbo. A mira puxa sozinha para o inimigo à frente; ajuste a SENSIBILIDADE 3D nas opções ou na pausa.',
     ], PAL.cyan);
     cy = sec(x2, y + 30, 'ROGUELIKE', [
       '• Cada setor tem 4 ondas e um CHEFE com habilidade própria. Depois dele, escolha o destino no MAPA DO UNIVERSO: cada sistema tem um perigo diferente (★ = rico em sucata).',

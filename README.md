@@ -61,6 +61,8 @@ Ative em **Opções → MODO: 3D (EXPERIMENTAL)** (o padrão é 2D). No 3D a nav
 | Turbo | Shift | botão TURBO |
 | Cartas | 1, 2, 3 (ou J, K, L) | toque nas cartas |
 
+A mira é assistida: os tiros e a nave puxam suavemente para o inimigo mais à frente, e os inimigos tendem a lutar no seu campo de visão. A **sensibilidade 3D** (baixa, média ou alta) fica nas opções do menu e na pausa.
+
 Usa [three.js](https://threejs.org) r149 (licença MIT, `vendor/three.LICENSE`).
 
 ## Progressão permanente (entre corridas)

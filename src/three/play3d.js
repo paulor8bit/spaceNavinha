@@ -94,7 +94,7 @@ const Play3D = {
     this.pGroup.add(this.shieldMesh);
 
     this.flashMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
-    this.v = { a: new THREE.Vector3(), b: new THREE.Vector3(), c: new THREE.Vector3(), d: new THREE.Vector3(), q: new THREE.Quaternion(), m: new THREE.Matrix4(), o: new THREE.Object3D(), col: new THREE.Color() };
+    this.v = { a: new THREE.Vector3(), b: new THREE.Vector3(), c: new THREE.Vector3(), d: new THREE.Vector3(), q: new THREE.Quaternion(), q2: new THREE.Quaternion(), e: new THREE.Vector3(), f: new THREE.Vector3(), m: new THREE.Matrix4(), o: new THREE.Object3D(), col: new THREE.Color() };
     this.inited = true;
     return true;
   },
@@ -294,7 +294,7 @@ const Play3D = {
     const e = {
       type, d, mesh, pos, dir: G.mode3d ? this.p.pos.clone().sub(pos).normalize() : new THREE.Vector3(0, 0, 1),
       r: geo.userData.radius * 0.85 * sc, hp: d.hp * hpMul * (elite ? 2.5 : 1), maxHp: 0, elite, flash: 0, dead: false, t: rand(10),
-      fireT: d.fire ? rand(d.fire[0], d.fire[1]) : 0, state: 0, orbitA: rand(TAU), orbitAxis: new THREE.Vector3().randomDirection(),
+      fireT: d.fire ? rand(d.fire[0], d.fire[1]) : 0, state: 0, orbitA: rand(TAU), orbitAxis: new THREE.Vector3(0, 0, 1).add(new THREE.Vector3().randomDirection().multiplyScalar(0.5)).normalize(),
       R: rand(45, 75), group: o.group || null, idx: o.idx || 0, value: d.value * (elite ? 3 : 1), palette: geo.userData.palette,
     };
     e.maxHp = e.hp;
@@ -318,16 +318,22 @@ const Play3D = {
     e.t += dt; e.flash = Math.max(0, e.flash - dt);
     const toP = this.v.b.copy(p.pos).sub(e.pos), dist = toP.length();
     const sp = d.speed * (1 + (G.sector - 1) * 0.05);
+    // acompanham o voo do jogador (combate no referencial da nave) e tendem a ficar à frente dela
+    const charging = d.ai === 'diver' && e.state === 2;
+    if (!charging) e.pos.addScaledVector(p.vel, dt * 0.85);
+    const pf = this.v.e.set(0, 0, 1).applyQuaternion(p.q);
     switch (d.ai) {
       case 'orbit': {
-        e.orbitA += dt * 0.45;
-        const off = new THREE.Vector3(1, 0, 0).applyAxisAngle(e.orbitAxis, e.orbitA).cross(e.orbitAxis).normalize().multiplyScalar(e.R);
-        this.steer(e, this.v.c.copy(p.pos).add(off), sp, 1.6, dt);
+        e.orbitA += dt * 0.3;
+        // circula num anel à frente da nave (eixo ~ direção do voo, um pouco inclinado)
+        const axis = this.v.c.copy(e.orbitAxis).applyQuaternion(p.q);
+        const off = new THREE.Vector3(1, 0, 0).applyAxisAngle(axis, e.orbitA).cross(axis).normalize().multiplyScalar(e.R * 0.55);
+        this.steer(e, off.add(p.pos).addScaledVector(pf, e.R), sp, 1.6, dt);
         break;
       }
       case 'keep': {
-        const want = this.v.c.copy(e.pos).sub(p.pos).normalize().multiplyScalar(e.R + 25).add(p.pos);
-        want.addScaledVector(e.orbitAxis, Math.sin(e.t * 0.6) * 25);
+        const want = this.v.c.copy(e.pos).sub(p.pos).normalize().lerp(pf, 0.45).normalize().multiplyScalar(e.R + 25).add(p.pos);
+        want.addScaledVector(e.orbitAxis, Math.sin(e.t * 0.6) * 18);
         this.steer(e, want, sp, 1.2, dt);
         break;
       }
@@ -345,7 +351,7 @@ const Play3D = {
       }
       case 'diver': {
         if (e.state === 0) {
-          const want = this.v.c.copy(e.pos).sub(p.pos).normalize().multiplyScalar(65).add(p.pos);
+          const want = this.v.c.copy(e.pos).sub(p.pos).normalize().lerp(pf, 0.4).normalize().multiplyScalar(65).add(p.pos);
           this.steer(e, want, sp, 1.5, dt);
           if (Math.abs(dist - 65) < 12) { e.state = 1; e.tel = 0.9; }
         } else if (e.state === 1) {
@@ -462,7 +468,8 @@ const Play3D = {
     // paira à frente do jogador, girando ao redor dele
     b.orbitA += dt * 0.12;
     const off = new THREE.Vector3(1, 0, 0).applyAxisAngle(b.axis, b.orbitA).multiplyScalar(105);
-    const target = this.v.c.copy(p.pos).add(off);
+    const target = this.v.c.copy(p.pos).add(off).addScaledVector(this.v.e.set(0, 0, 1).applyQuaternion(p.q), 45);
+    if (!b.entering) b.pos.addScaledVector(p.vel, dt * 0.8);
     b.pos.lerp(target, 1 - Math.exp(-(b.entering ? 0.8 : 0.5) * dt));
     if (b.entering && b.t > 2) b.entering = false;
     b.dir.lerp(toP.clone().normalize(), 1 - Math.exp(-3 * dt)).normalize();
@@ -766,12 +773,24 @@ const Play3D = {
     if (Input.down('KeyS', 'ArrowDown')) pitch -= 1;
     if (Input.down('KeyQ')) roll -= 1;
     if (Input.down('KeyE')) roll += 1;
+    if (yaw || pitch) { yaw *= 0.75; pitch *= 0.75; } // teclado: curva mais leve
     const m = this.mouseSteer();
     yaw += m.x; pitch += m.y;
-    if (this.joy) { yaw -= this.joy.dx; pitch -= this.joy.dy; }
+    if (this.joy) { yaw -= this.stickCurve(this.joy.dx); pitch -= this.stickCurve(this.joy.dy); }
     yaw = clamp(yaw, -1, 1); pitch = clamp(pitch, -1, 1);
-    p.yawIn = damp(p.yawIn, yaw, 8, dt); p.pitchIn = damp(p.pitchIn, pitch, 8, dt);
-    const turn = 1.7;
+    p.yawIn = damp(p.yawIn, yaw, 5, dt); p.pitchIn = damp(p.pitchIn, pitch, 5, dt);
+    const turn = [0.8, 1.1, 1.5][SAVE.settings.sens3d ?? 1];
+    // mira magnética: sem comando forte, a nave puxa devagar para o alvo travado
+    const tgt = this.lockT && !this.lockT.dead ? this.lockT : this.aimAssist(p.pos, v.a.set(0, 0, 1).applyQuaternion(p.q), 0.9);
+    const manual = Math.max(Math.abs(p.yawIn), Math.abs(p.pitchIn));
+    if (tgt && manual < 0.6 && !pl.dead) {
+      const loc = v.b.copy(tgt.pos).sub(p.pos).applyQuaternion(v.q2.copy(p.q).invert());
+      if (loc.z > 0) {
+        const k = 0.9 * (1 - manual / 0.6) * dt;
+        v.q.setFromAxisAngle(v.a.set(0, 1, 0), clamp(Math.atan2(loc.x, loc.z), -0.5, 0.5) * k * 2); p.q.multiply(v.q);
+        v.q.setFromAxisAngle(v.a.set(1, 0, 0), -clamp(Math.atan2(loc.y, loc.z), -0.5, 0.5) * k * 2); p.q.multiply(v.q);
+      }
+    }
     v.q.setFromAxisAngle(v.a.set(0, 1, 0), p.yawIn * turn * dt); p.q.multiply(v.q);
     v.q.setFromAxisAngle(v.a.set(1, 0, 0), -p.pitchIn * turn * 0.9 * dt); p.q.multiply(v.q);
     v.q.setFromAxisAngle(v.a.set(0, 0, 1), roll * 2.4 * dt); p.q.multiply(v.q);
@@ -846,19 +865,22 @@ const Play3D = {
   mouseSteer() {
     if (Input.lastType !== 'mouse' || Input.mouse.x < -900 || Play.overlay) return { x: 0, y: 0 };
     const dx = (Input.mouse.x - VW / 2) / (VH / 2), dy = (Input.mouse.y - VH / 2) / (VH / 2);
-    const dz = 0.08, f = (v) => (Math.abs(v) < dz ? 0 : clamp((Math.abs(v) - dz) / 0.6, 0, 1) * Math.sign(v));
+    const dz = 0.1, f = (v) => { const a = clamp((Math.abs(v) - dz) / 0.75, 0, 1); return a * a * Math.sign(v); };
     return { x: -f(dx), y: -f(dy) };
   },
+  stickCurve(v) { const a = clamp((Math.abs(v) - 0.12) / 0.88, 0, 1); return a * a * Math.sign(v); },
   mouseFiring() { for (const pt of Input.pointers.values()) if (pt.type === 'mouse' && pt.role !== 'ui') return true; return false; },
 
-  aimAssist(from, fwd) {
-    let best = null, bd = 0.985;
+  aimAssist(from, fwd, minCos = 0.95) {
+    let best = null, bs = -1;
     for (const e of this.enemies) {
       if (e.dead || e.dying) continue;
-      const to = e.pos.clone().sub(from), d = to.length();
-      if (d > 280) continue;
+      const to = this.v.f.copy(e.pos).sub(from), d = to.length();
+      if (d > (e.isBoss ? 380 : 320)) continue;
       const c = to.normalize().dot(fwd);
-      if (c > bd) { bd = c; best = e; }
+      if (c < minCos) continue;
+      const sc = (c - minCos) / (1 - minCos) - d / 900 + (e === this.lockT ? 0.25 : 0);
+      if (sc > bs) { bs = sc; best = e; }
     }
     return best;
   },

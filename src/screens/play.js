@@ -489,7 +489,8 @@ const Play = {
     y += h + 14;
     if (UI.button(ctx, x, y, w, h, `MÚSICA: ${st.music ? 'SIM' : 'NÃO'}`, { size: 17 })) { st.music = !st.music; persist(); if (st.music) Sound.resumeMusic(); else Sound.pauseMusic(); }
     y += h + 14;
-    if (UI.button(ctx, x, y, w, h, `TREMOR DE TELA: ${st.shake ? 'SIM' : 'NÃO'}`, { size: 17 })) { st.shake = !st.shake; persist(); }
+    if (G.mode3d) { const sv = st.sens3d ?? 1; if (UI.button(ctx, x, y, w, h, `SENSIBILIDADE 3D: ${['BAIXA', 'MÉDIA', 'ALTA'][sv]}`, { size: 17, color: PAL.orange })) { st.sens3d = (sv + 1) % 3; persist(); } }
+    else if (UI.button(ctx, x, y, w, h, `TREMOR DE TELA: ${st.shake ? 'SIM' : 'NÃO'}`, { size: 17 })) { st.shake = !st.shake; persist(); }
     y += h + 14;
     if (UI.button(ctx, x, y, w, h, 'DESISTIR (guarda a sucata)', { color: PAL.red, size: 16 })) { this.overlay = null; G.player.dead = true; this.endRun(true); }
     // deck atual
