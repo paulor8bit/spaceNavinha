@@ -121,13 +121,6 @@ const Hazards = {
   },
 };
 
-// Duas rotas para o próximo setor (prioriza mapas ainda não visitados nesta corrida).
-function rollRoutes() {
-  let pool = MAPS.filter((m) => m !== G.map && !G.visited.includes(m.id));
-  if (pool.length < 2) pool = MAPS.filter((m) => m !== G.map);
-  return shuffle(pool.slice()).slice(0, 2);
-}
-
 function mapPreview(ctx, m, x, y, w, h) {
   ctx.save();
   roundRect(ctx, x, y, w, h, 12); ctx.clip();

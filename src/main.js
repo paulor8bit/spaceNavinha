@@ -104,6 +104,7 @@ async function boot() {
   requestAnimationFrame(frame);
   await loadAssets((p) => { LoadingScreen.progress = p; });
   Background.init();
+  prewarmPaintings();
   LoadingScreen.ready = true;
 }
 

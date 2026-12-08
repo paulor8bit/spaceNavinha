@@ -147,26 +147,21 @@ const Background = {
   draw(ctx) {
     const t = this.theme;
     ctx.fillStyle = '#02010a'; ctx.fillRect(0, 0, VW, VH);
-    if (this.prevTheme && this.mix < 1) this.drawGrad(ctx, this.prevTheme, 1);
-    this.drawGrad(ctx, t, this.mix);
-
-    // textura pixel-art de nebulosa ao fundo (um pouco maior que a tela para o parallax vertical)
-    const bg = IMG.menuBg;
-    if (bg) {
+    // pintura espacial do mapa (gerada por código, emenda sem costura na horizontal)
+    const paint = (th, alpha) => {
+      const bg = spacePainting(th, 1280, 720);
       const h = VH * 1.08, w = bg.width * (h / bg.height);
       const off = this.bgScroll % w, oy = -VH * 0.04 - clamp(this.camY * 0.03, -VH * 0.04, VH * 0.04);
-      ctx.imageSmoothingEnabled = false;
-      ctx.globalAlpha = 0.33;
-      ctx.globalCompositeOperation = 'lighter';
-      for (let x = -off; x < VW; x += w) ctx.drawImage(bg, x, oy, w + 1, h);
-      ctx.globalCompositeOperation = 'source-over';
+      ctx.globalAlpha = alpha;
+      for (let x = -off; x < VW; x += w) ctx.drawImage(bg, x - 0.5, oy, w + 1, h);
       ctx.globalAlpha = 1;
-      ctx.imageSmoothingEnabled = true;
-    }
+    };
+    if (this.prevTheme && this.mix < 1) paint(this.prevTheme, 1);
+    paint(t, this.mix);
 
     ctx.globalCompositeOperation = 'lighter';
     for (const n of this.nebula) {
-      ctx.globalAlpha = n.a;
+      ctx.globalAlpha = n.a * 0.55;
       ctx.drawImage(glowSprite(t.neb[n.c], 128), n.x - n.r, n.y - n.r - this.camY * 0.06, n.r * 2, n.r * 2);
     }
     ctx.globalAlpha = 1;

@@ -158,6 +158,11 @@ class Enemy {
     this.flash = Math.max(0, this.flash - dt);
     this.d.update(this, dt * this.spd);
     this.x += this.vx * this.spd * dt; this.y += this.vy * this.spd * dt;
+    // inimigo que atravessa a fase pela esquerda causa dano (kamikazes e perigos não contam)
+    if (!this.breached && this.x < -this.r && !this.d.hazard && !(this.type === 'diver' && this.state === 2) && this.y > -20 && this.y < VH + 20) {
+      this.breached = true;
+      G.player.breach(this);
+    }
     if (this.x < -160 || this.x > VW + 500 || this.y < -200 || this.y > VH + 200) this.gone = true;
   }
   draw(ctx) {

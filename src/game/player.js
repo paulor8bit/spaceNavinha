@@ -127,6 +127,23 @@ class Player {
     if (this.hp <= 0) this.die();
   }
 
+  // um inimigo escapou pela esquerda: dano como se tivesse sido atingido (vários de uma vez = 1 dano)
+  breach(e) {
+    if (this.dead || this.entering || G.phase === 'dying' || G.time < (this.breachCd || 0)) return;
+    this.breachCd = G.time + 1.2;
+    G.breaches = (G.breaches || 0) + 1;
+    G.combo = 0; G.comboT = 0;
+    const y = clamp(e.y, 40, VH - 40);
+    FX.text(70, y, 'ESCAPOU!', PAL.red, 22, 1.2);
+    FX.spark(4, y, PAL.red, 24, 420, 0.5, 2.5, 0, 0.9);
+    FX.shake(0.45); FX.flash('#ff2040', 0.25);
+    G.breachFx = 1;
+    if (this.shield > 0) { this.shield--; this.regenT = 0; Sound.play('shield'); return; }
+    this.hp--; this.flash = 0.15;
+    Sound.play('hurt');
+    if (this.hp <= 0) this.die();
+  }
+
   die() {
     if (this.revives > 0) {
       this.revives--;

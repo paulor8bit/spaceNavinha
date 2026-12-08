@@ -120,7 +120,7 @@ function updatePickups(dt) {
 function collectPickup(k) {
   const p = G.player, s = G.stats;
   switch (k.type) {
-    case 'scrap': G.scrap += k.value * s.scrapMul * (1 + (G.map.scrapBonus || 0)); Sound.play('pickup'); FX.glow(k.x, k.y, PAL.gold, 2, 60, 0.3, 18); break;
+    case 'scrap': G.scrap += k.value * s.scrapMul * (1 + (G.map.scrapBonus || 0) + (G.scrapExtra || 0)); Sound.play('pickup'); FX.glow(k.x, k.y, PAL.gold, 2, 60, 0.3, 18); break;
     case 'heal':
       if (p.hp < s.maxHp) { p.hp++; FX.text(p.x, p.y - 50, '+1 HP', PAL.green, 20); } else { G.score += 200; FX.text(p.x, p.y - 50, '+200', PAL.green, 18); }
       FX.ring(p.x, p.y, PAL.green, 20, 80, 0.4, 4); Sound.play('heal'); break;

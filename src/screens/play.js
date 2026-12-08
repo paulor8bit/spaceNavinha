@@ -54,13 +54,14 @@ const Play = {
 
   openRoutes() {
     this.overlay = 'route';
-    this.routes = rollRoutes();
+    GalaxyUI.open();
     this.perkT = 0; UI.resetFocus();
     Sound.setDuck(0.5);
   },
-  chooseRoute(m) {
+  chooseRoute(nd) {
     this.overlay = null; Sound.setDuck(1);
-    Director.chooseRoute(m);
+    if (G.mode3d) Play3D.chooseRoute(nd);
+    else Director.chooseRoute(nd.map, nd.name);
   },
 
   choosePerk(p) {
@@ -184,6 +185,7 @@ const Play = {
     }
     ctx.restore();
     Background.drawVignette(ctx);
+    this.drawBreachEdge(ctx);
     FX.drawFlash(ctx);
     if (G.player.hp === 1 && !G.player.dead) {
       ctx.globalAlpha = 0.25 + 0.15 * Math.sin(performance.now() / 150);
@@ -194,8 +196,20 @@ const Play = {
     this.drawHUD(ctx);
     this.drawBanner(ctx);
     if (this.overlay === 'perk') this.drawPerks(ctx);
-    else if (this.overlay === 'route') this.drawRoutes(ctx);
+    else if (this.overlay === 'route') GalaxyUI.draw(ctx);
     else if (this.overlay === 'pause') this.drawPause(ctx);
+  },
+
+  // borda esquerda avisa quando um inimigo está prestes a escapar
+  drawBreachEdge(ctx) {
+    let near = 0;
+    for (const e of G.enemies) if (!e.dead && !e.isBoss && e.d && !e.d.hazard && e.x < 200) near = Math.max(near, 1 - Math.max(0, e.x) / 200);
+    G.breachFx = Math.max(0, (G.breachFx || 0) - Game.dt * 1.5);
+    const a = Math.max(near * (0.35 + 0.25 * Math.sin(performance.now() / 90)), G.breachFx * 0.8);
+    if (a <= 0.01) return;
+    const g = ctx.createLinearGradient(0, 0, 70, 0);
+    g.addColorStop(0, rgba(PAL.red, a)); g.addColorStop(1, rgba(PAL.red, 0));
+    ctx.fillStyle = g; ctx.fillRect(0, 0, 70, VH);
   },
 
   // ---------------- HUD ----------------
@@ -386,33 +400,6 @@ const Play = {
     txt(ctx, 'HABILIDADE: ' + d.ability.toUpperCase(), lx + 18, VH / 2 + 48, { size: 16, align: 'left', weight: 'bold', color: d.color, alpha: k3 * outK });
     drawLines(ctx, d.abilityDesc, lx + 18, VH / 2 + 72, Math.min(490, VW * 0.5 - 36), { size: 14, align: 'left', color: '#d6d2f5', alpha: k3 * outK });
     if (t > 0.8) txt(ctx, this.touchUI() ? 'toque para pular' : '[Espaço] pular', VW / 2, VH - bar / 2, { size: 13, color: '#8884aa', alpha: outK });
-  },
-
-  // ---------------- Escolha de rota ----------------
-  drawRoutes(ctx) {
-    this.perkT += Game.dt;
-    ctx.fillStyle = 'rgba(5,3,16,0.8)'; ctx.fillRect(0, 0, VW, VH);
-    txt(ctx, 'ESCOLHA SUA ROTA', VW / 2, 66, { size: 34, weight: 'bold', glow: 18, glowColor: PAL.cyan });
-    txt(ctx, `Próximo: setor ${G.sector + 1}`, VW / 2, 102, { size: 15, color: '#b9b4dd' });
-    const n = this.routes.length, cw = Math.min(420, (VW - 100) / n - 30), ch = Math.min(430, VH - 170), gap = 30;
-    const x0 = VW / 2 - (n * cw + (n - 1) * gap) / 2, y0 = 130;
-    let chosen = null;
-    this.routes.forEach((m, i) => {
-      const k = clamp((this.perkT - i * 0.1) / 0.35, 0, 1), e = easeOutBack(k);
-      const x = x0 + i * (cw + gap), y = y0 + (1 - e) * 120, b = BOSSES[m.boss];
-      ctx.globalAlpha = k;
-      if (UI.button(ctx, x, y, cw, ch, '', { color: m.accent, hotkey: 'Digit' + (i + 1), sound: 'select', r: 18 })) chosen = m;
-      ctx.globalAlpha = k;
-      mapPreview(ctx, m, x + 14, y + 14, cw - 28, ch * 0.34);
-      txt(ctx, m.name, x + cw / 2, y + ch * 0.34 + 46, { size: 22, weight: 'bold', glow: 12, glowColor: m.accent, alpha: k });
-      txt(ctx, m.hazard ? 'PERIGO: ' + m.hazardName.toUpperCase() : 'SEM PERIGOS', x + cw / 2, y + ch * 0.34 + 74, { size: 14, weight: 'bold', color: m.hazard ? PAL.orange : PAL.green, alpha: k });
-      drawLines(ctx, m.desc, x + cw / 2, y + ch * 0.34 + 102, cw - 40, { size: 14, color: '#d6d2f5', alpha: k });
-      txt(ctx, 'CHEFE: ' + b.name, x + cw / 2, y + ch - 62, { size: 14, weight: 'bold', color: b.color, alpha: k });
-      if (m.scrapBonus) txt(ctx, `+${Math.round(m.scrapBonus * 100)}% sucata`, x + cw / 2, y + ch - 38, { size: 14, weight: 'bold', color: PAL.gold, alpha: k });
-      if (!this.touchUI()) txt(ctx, `[${i + 1}]`, x + cw / 2, y + ch - 16, { size: 12, color: '#8884aa', alpha: k });
-      ctx.globalAlpha = 1;
-    });
-    if (chosen) this.chooseRoute(chosen);
   },
 
   drawBanner(ctx) {
