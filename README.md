@@ -60,6 +60,9 @@ Ative em **Opções → MODO: 3D (EXPERIMENTAL)** (o padrão é 2D). No 3D a nav
 | Inclinar | Q / E | — |
 | Turbo | Shift | botão TURBO |
 | Cartas | 1, 2, 3 (ou J, K, L) | toque nas cartas |
+| Mapa 3D do setor | M | toque no radar |
+
+O **mapa 3D do setor** pausa o jogo e mostra em holograma a sua nave, os inimigos (com hastes que indicam a altura), o chefe, asteroides, minas, buraco negro, direção do sol e o limite da zona de combate. Arraste para girar, use a roda/pinça ou +/− para zoom e troque o centro entre a nave e a zona.
 
 A mira é assistida: os tiros e a nave puxam suavemente para o inimigo mais à frente, e os inimigos tendem a lutar no seu campo de visão. A **sensibilidade 3D** (baixa, média ou alta) fica nas opções do menu e na pausa.
 

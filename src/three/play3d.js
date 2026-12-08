@@ -1156,6 +1156,7 @@ const Play3D = {
       return;
     }
     this.t += dt;
+    if (this.mapOpen) { this.updateMap(dt); this.render(0); return; }
     // toques / cliques: pausa, cartas, turbo e joystick virtual
     this.boostTouch = false;
     for (const pt of Input.downs) {
@@ -1163,6 +1164,7 @@ const Play3D = {
       if (!Play.overlay && UI.inside(pt.x, pt.y, pr.x, pr.y, pr.w, pr.h)) { pt.role = 'ui'; Play.pause(); Sound.play('click'); continue; }
       if (Play.overlay) continue;
       if (G.intro) { pt.role = 'ui'; if (G.intro.t > 0.6) G.intro.skip = true; continue; }
+      if (dist2(pt.x, pt.y, 92, VH - 150) < 70 * 70) { pt.role = 'ui'; this.openMap(); return; }
       let used = false;
       for (let i = 0; i < Deck.size(); i++) { const r = Play.cardRect(i); if (UI.inside(pt.x, pt.y, r.x, r.y - 10, r.w, r.h + 10)) { pt.role = 'ui'; Deck.play(i); used = true; break; } }
       if (used) continue;
@@ -1180,6 +1182,7 @@ const Play3D = {
     if (Play.overlay === 'pause' && Input.hit('Escape', 'KeyP')) { Play.resume(); return; }
     if (Play.overlay) { this.render(0); return; }
     if (G.intro && G.intro.t > 0.6 && Input.hit('Space', 'Enter', 'KeyX')) G.intro.skip = true;
+    if (!G.intro && Input.hit('KeyM', 'Tab')) { this.openMap(); return; }
     const keys = [['Digit1', 'KeyJ'], ['Digit2', 'KeyK'], ['Digit3', 'KeyL'], ['Digit4', 'Semicolon']];
     for (let i = 0; i < Deck.size(); i++) if (Input.hit(...keys[i])) Deck.play(i);
 
@@ -1327,6 +1330,7 @@ const Play3D = {
       return;
     }
     if (G.intro) { Play.drawBossIntro(ctx); return; }
+    if (this.mapOpen) { this.drawMap(ctx); return; }
     this.drawWorldHUD(ctx);
     FX.drawAbove(ctx);
     if (G.player.hp === 1 && !G.player.dead) { ctx.globalAlpha = 0.25 + 0.15 * Math.sin(performance.now() / 150); ctx.drawImage(lowHpOverlay(), 0, 0, VW, VH); ctx.globalAlpha = 1; }
@@ -1338,7 +1342,7 @@ const Play3D = {
     if (this.cardBanner) { const k = this.cardBanner.t / 1.2; txt(ctx, this.cardBanner.name.toUpperCase(), VW / 2, VH * 0.62 - k * 30, { size: 24, weight: 'bold', color: this.cardBanner.color, alpha: 1 - k, stroke: 4 }); }
     if (this.boundWarn) txt(ctx, 'FORA DA ZONA DE COMBATE — RETORNANDO', VW / 2, 120, { size: 18, weight: 'bold', color: PAL.orange, stroke: 4, alpha: 0.6 + 0.4 * Math.sin(this.t * 8) });
     if (G.wave <= 1 && G.sector === 1 && G.phaseT < 7 && G.phase !== 'perk') {
-      const msg = Input.lastType === 'touch' ? 'Arraste para pilotar · botão TURBO · toque nas cartas' : 'Mouse ou WASD/Setas: pilotar · Q/E: girar · Shift: turbo · 1-3: cartas';
+      const msg = Input.lastType === 'touch' ? 'Arraste para pilotar · botão TURBO · toque nas cartas · toque no radar: mapa' : 'Mouse ou WASD/Setas: pilotar · Q/E: girar · Shift: turbo · 1-3: cartas · M: mapa';
       txt(ctx, msg, VW / 2, VH * 0.3, { size: 17, weight: 'bold', stroke: 4, alpha: Math.min(1, 7 - G.phaseT) });
     }
     if (Play.overlay === 'perk') Play.drawPerks(ctx);
@@ -1432,5 +1436,171 @@ const Play3D = {
     roundRect(ctx, cx - R, cy + R + 10, R * 2, 6, 3); ctx.fillStyle = 'rgba(20,10,40,0.7)'; ctx.fill();
     roundRect(ctx, cx - R, cy + R + 10, R * 2 * p.boost, 6, 3); ctx.fillStyle = p.boosting ? '#ffffff' : PAL.cyan; ctx.fill();
     txt(ctx, 'TURBO', cx, cy + R + 26, { size: 10, color: '#a8a4cc', weight: 'bold' });
+    txt(ctx, Input.lastType === 'touch' ? 'TOQUE: MAPA' : 'MAPA [M]', cx, cy - R - 10, { size: 10, color: '#a8a4cc', weight: 'bold' });
+  },
+
+  // ---------------- mapa tático 3D do setor ----------------
+  openMap() {
+    if (Play.overlay || G.intro || G.phase === 'dying' || G.phase === 'warp' || G.player.dead) return;
+    const f = new THREE.Vector3(0, 0, 1).applyQuaternion(this.p.q);
+    this.mapOpen = true; this.joy = null;
+    this.mv = { yaw: Math.atan2(-f.x, f.z), pitch: 0.75, zoom: 1, center: 'ship', drag: new Map(), pinch: 0, t: 0 };
+    Sound.play('select'); Sound.setDuck(0.5);
+  },
+  closeMap() { this.mapOpen = false; this.mv = null; Sound.play('click'); Sound.setDuck(1); },
+  mapButtons() {
+    return {
+      close: { x: VW - 190, y: 22, w: 170, h: 44, label: 'FECHAR  [M]' },
+      plus: { x: VW - 74, y: VH / 2 - 60, w: 52, h: 52, label: '+' },
+      minus: { x: VW - 74, y: VH / 2 + 8, w: 52, h: 52, label: '−' },
+      center: { x: VW - 190, y: 76, w: 170, h: 40, label: 'CENTRO: NAVE' },
+    };
+  },
+  updateMap(dt) {
+    const mv = this.mv; mv.t += dt;
+    if (Input.hit('KeyM', 'Tab', 'Escape', 'KeyP')) { this.closeMap(); return; }
+    // giro por arrasto (mouse ou dedo), zoom pela roda, pinça ou teclas
+    const B = this.mapButtons();
+    for (const pt of Input.downs) for (const b of Object.values(B)) if (UI.inside(pt.x, pt.y, b.x, b.y, b.w, b.h)) pt.role = 'ui';
+    const act = [...Input.pointers.values()].filter((pt) => pt.role !== 'ui');
+    for (const pt of act) {
+      const last = mv.drag.get(pt.id);
+      if (last && act.length === 1) { mv.yaw -= (pt.x - last.x) * 0.006; mv.pitch = clamp(mv.pitch + (pt.y - last.y) * 0.005, -0.2, 1.45); }
+      mv.drag.set(pt.id, { x: pt.x, y: pt.y });
+    }
+    for (const id of [...mv.drag.keys()]) if (!Input.pointers.has(id)) mv.drag.delete(id);
+    if (act.length === 2) {
+      const d = Math.hypot(act[0].x - act[1].x, act[0].y - act[1].y);
+      if (mv.pinch) mv.zoom *= d / mv.pinch;
+      mv.pinch = d;
+    } else mv.pinch = 0;
+    if (Input.wheel) mv.zoom *= Math.exp(-Input.wheel * 0.0012);
+    if (Input.down('Equal', 'NumpadAdd')) mv.zoom *= 1 + dt * 1.5;
+    if (Input.down('Minus', 'NumpadSubtract')) mv.zoom /= 1 + dt * 1.5;
+    if (Input.down('KeyA', 'ArrowLeft')) mv.yaw += dt * 1.6;
+    if (Input.down('KeyD', 'ArrowRight')) mv.yaw -= dt * 1.6;
+    if (Input.down('KeyW', 'ArrowUp')) mv.pitch = clamp(mv.pitch + dt * 1.2, -0.2, 1.45);
+    if (Input.down('KeyS', 'ArrowDown')) mv.pitch = clamp(mv.pitch - dt * 1.2, -0.2, 1.45);
+    for (const c of Input.clicks) {
+      if (Math.hypot(c.x - c.sx, c.y - c.sy) > 14) continue; // foi um arrasto
+      if (UI.inside(c.x, c.y, B.close.x, B.close.y, B.close.w, B.close.h)) { this.closeMap(); return; }
+      if (UI.inside(c.x, c.y, B.plus.x, B.plus.y, B.plus.w, B.plus.h)) mv.zoom *= 1.4;
+      if (UI.inside(c.x, c.y, B.minus.x, B.minus.y, B.minus.w, B.minus.h)) mv.zoom /= 1.4;
+      if (UI.inside(c.x, c.y, B.center.x, B.center.y, B.center.w, B.center.h)) { mv.center = mv.center === 'ship' ? 'zone' : 'ship'; Sound.play('select'); }
+    }
+    if (Input.hit('KeyC')) mv.center = mv.center === 'ship' ? 'zone' : 'ship';
+    mv.zoom = clamp(mv.zoom, 0.35, 5);
+  },
+  // projeção do mapa: x da tela = direita do jogador (o mundo usa +X para a esquerda)
+  mapProj() {
+    const mv = this.mv, cy0 = Math.cos(mv.yaw), sy0 = Math.sin(mv.yaw), cp = Math.cos(mv.pitch), sp = Math.sin(mv.pitch);
+    const c = mv.center === 'ship' ? this.p.pos : new THREE.Vector3();
+    const scale = (VH * 0.42) / (mv.center === 'ship' ? 320 : 640) * mv.zoom, cx = VW / 2, cyS = VH / 2 + 20;
+    return (x, y, z) => {
+      const X = -(x - c.x), Y = y - c.y, Z = z - c.z;
+      const u = X * cy0 - Z * sy0, w = X * sy0 + Z * cy0;
+      const up = Y * cp + w * sp, depth = w * cp - Y * sp;
+      const f = 1 / (1 + clamp(depth * scale / 1400, -0.5, 2));
+      return { x: cx + u * scale * f, y: cyS - up * scale * f, f, depth, gy: c.y };
+    };
+  },
+  drawMap(ctx) {
+    const mv = this.mv, P = this.mapProj(), p = this.p, t = mv.t;
+    const cen = mv.center === 'ship' ? p.pos : new THREE.Vector3();
+    ctx.fillStyle = 'rgba(3,6,18,0.9)'; ctx.fillRect(0, 0, VW, VH);
+    // linhas de varredura holográficas
+    ctx.fillStyle = 'rgba(62,242,255,0.025)';
+    for (let y = (t * 40) % 6; y < VH; y += 6) ctx.fillRect(0, y, VW, 1);
+    const line = (pts, col, a, w = 1, dash) => {
+      ctx.beginPath(); pts.forEach((q, i) => (i ? ctx.lineTo(q.x, q.y) : ctx.moveTo(q.x, q.y)));
+      ctx.strokeStyle = rgba(col, a); ctx.lineWidth = w; ctx.setLineDash(dash || []); ctx.stroke(); ctx.setLineDash([]);
+    };
+    const circle = (ox, oy, oz, r, plane, col, a, w, dash) => {
+      const pts = [];
+      for (let i = 0; i <= 64; i++) {
+        const an = (i / 64) * TAU, ca = Math.cos(an) * r, sa = Math.sin(an) * r;
+        pts.push(plane === 'xz' ? P(ox + ca, oy, oz + sa) : plane === 'xy' ? P(ox + ca, oy + sa, oz) : P(ox, oy + ca, oz + sa));
+      }
+      line(pts, col, a, w, dash);
+    };
+    // grade no plano horizontal do centro
+    const gy = cen.y, step = 100;
+    for (let r = step; r <= 600; r += step) circle(cen.x, gy, cen.z, r, 'xz', PAL.cyan, r % 300 ? 0.12 : 0.25, 1);
+    for (let i = 0; i < 12; i++) { const an = (i / 12) * TAU; line([P(cen.x, gy, cen.z), P(cen.x + Math.cos(an) * 600, gy, cen.z + Math.sin(an) * 600)], PAL.cyan, 0.08, 1); }
+    // fronteira da zona de combate
+    circle(0, 0, 0, 600, 'xz', PAL.orange, 0.35, 1.5, [8, 8]);
+    circle(0, 0, 0, 600, 'xy', PAL.orange, 0.15, 1, [8, 8]);
+    circle(0, 0, 0, 600, 'yz', PAL.orange, 0.15, 1, [8, 8]);
+    const items = [];
+    const add = (pos, draw, label) => { const q = P(pos.x, pos.y, pos.z); items.push({ q, pos, draw, label }); };
+    // haste até o plano da grade (dá a noção de altura)
+    const stem = (pos, col) => {
+      const a = P(pos.x, pos.y, pos.z), b = P(pos.x, gy, pos.z);
+      line([a, b], col, 0.35, 1);
+      ctx.beginPath(); ctx.ellipse(b.x, b.y, 3 * b.f, 1.5 * b.f, 0, 0, TAU); ctx.fillStyle = rgba(col, 0.35); ctx.fill();
+    };
+    // asteroides
+    for (const r of this.rocks) add(r.pos, (q) => { ctx.beginPath(); ctx.arc(q.x, q.y, clamp(r.r * 0.35 * q.f * mv.zoom, 1.5, 7), 0, TAU); ctx.fillStyle = 'rgba(150,140,180,0.45)'; ctx.fill(); });
+    for (const m of this.mines) if (!m.dead) add(m.mesh.position, (q) => { stem(m.mesh.position, PAL.red); const s = 4 * q.f; ctx.strokeStyle = PAL.red; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(q.x - s, q.y - s); ctx.lineTo(q.x + s, q.y + s); ctx.moveTo(q.x + s, q.y - s); ctx.lineTo(q.x - s, q.y + s); ctx.stroke(); });
+    if (this.hole) add(this.hole.pos, (q) => {
+      const rr = 70 * (VH * 0.42 / (mv.center === 'ship' ? 320 : 640)) * mv.zoom * q.f;
+      ctx.beginPath(); ctx.arc(q.x, q.y, Math.max(8, rr), 0, TAU); ctx.strokeStyle = rgba(PAL.purple, 0.6); ctx.lineWidth = 2; ctx.stroke();
+      ctx.beginPath(); ctx.arc(q.x, q.y, Math.max(5, rr * 0.2), 0, TAU); ctx.fillStyle = '#000'; ctx.fill(); ctx.strokeStyle = PAL.purple; ctx.stroke();
+    }, { text: 'BURACO NEGRO', color: PAL.purple });
+    for (const s of this.scrap) if (!s.dead) add(s.pos, (q) => { ctx.fillStyle = PAL.gold; ctx.fillRect(q.x - 1.5, q.y - 1.5, 3, 3); });
+    for (const tu of this.turrets) add(tu.mesh.position, (q) => { ctx.fillStyle = PAL.cyan; ctx.beginPath(); ctx.arc(q.x, q.y, 4, 0, TAU); ctx.fill(); });
+    for (const vx of this.vortices) add(vx.pos, (q) => { ctx.strokeStyle = PAL.purple; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(q.x, q.y, 8 + Math.sin(t * 8) * 2, 0, TAU); ctx.stroke(); });
+    // inimigos e chefe
+    let nEn = 0;
+    for (const e of this.enemies) {
+      if (e.dead) continue;
+      nEn++;
+      const col = e.isBoss ? e.color : e.elite ? PAL.gold : e.d.color;
+      add(e.pos, (q) => {
+        stem(e.pos, col);
+        const s = (e.isBoss ? 11 : 5) * clamp(q.f, 0.6, 1.4);
+        ctx.save(); ctx.translate(q.x, q.y); ctx.rotate(Math.PI / 4);
+        ctx.fillStyle = col; ctx.shadowColor = col; ctx.shadowBlur = 8; ctx.fillRect(-s / 2, -s / 2, s, s); ctx.restore();
+        if (e === this.lockT) { ctx.strokeStyle = PAL.red; ctx.lineWidth = 1.5; ctx.strokeRect(q.x - s - 4, q.y - s - 4, s * 2 + 8, s * 2 + 8); }
+      }, e.isBoss ? { text: e.name.toUpperCase(), color: e.color } : null);
+    }
+    // nave do jogador: seta na direção do voo
+    const fwd = new THREE.Vector3(0, 0, 1).applyQuaternion(p.q), upv = new THREE.Vector3(0, 1, 0).applyQuaternion(p.q);
+    add(p.pos, (q) => {
+      stem(p.pos, '#ffffff');
+      const tip = P(p.pos.x + fwd.x * 45, p.pos.y + fwd.y * 45, p.pos.z + fwd.z * 45);
+      line([q, tip], '#ffffff', 0.5, 1.5, [4, 4]);
+      const ang = Math.atan2(tip.y - q.y, tip.x - q.x);
+      ctx.save(); ctx.translate(q.x, q.y); ctx.rotate(ang);
+      ctx.beginPath(); ctx.moveTo(10, 0); ctx.lineTo(-7, 6); ctx.lineTo(-3, 0); ctx.lineTo(-7, -6); ctx.closePath();
+      ctx.fillStyle = '#ffffff'; ctx.shadowColor = PAL.cyan; ctx.shadowBlur = 12; ctx.fill(); ctx.restore();
+      const pr = 14 + ((t * 30) % 20); ctx.beginPath(); ctx.arc(q.x, q.y, pr, 0, TAU); ctx.strokeStyle = rgba(PAL.cyan, 1 - (pr - 14) / 20); ctx.lineWidth = 1.5; ctx.stroke();
+    }, { text: 'VOCÊ', color: PAL.cyan });
+    // de trás para a frente
+    items.sort((a, b) => b.q.depth - a.q.depth);
+    for (const it of items) it.draw(it.q);
+    for (const it of items) if (it.label) txt(ctx, it.label.text, it.q.x, it.q.y - 18, { size: 12, weight: 'bold', color: it.label.color, stroke: 3 });
+    // direção do sol (mapa solar)
+    if (G.map.hazard === 'flares' && this.sunDir) {
+      const q0 = P(cen.x, cen.y, cen.z), q1 = P(cen.x + this.sunDir.x * 500, cen.y + this.sunDir.y * 500, cen.z + this.sunDir.z * 500);
+      line([q0, q1], PAL.orange, 0.3, 2, [10, 6]);
+      txt(ctx, '☀ SOL', q1.x, q1.y, { size: 13, weight: 'bold', color: PAL.orange, stroke: 3 });
+    }
+    // cabeçalho, legenda e ajuda
+    txt(ctx, 'MAPA DO SETOR', 28, 40, { size: 26, weight: 'bold', align: 'left', font: FONT_TITLE, glow: 12, glowColor: PAL.cyan });
+    txt(ctx, `${G.map.name} · Setor ${G.sector} · ${G.phase === 'boss' ? 'CHEFE' : 'Onda ' + G.wave + '/' + G.wavesPerSector}`, 28, 72, { size: 15, align: 'left', color: G.map.accent || PAL.cyan });
+    txt(ctx, `Inimigos no setor: ${nEn}`, 28, 96, { size: 14, align: 'left', color: '#d8d4ff' });
+    const leg = [['#ffffff', 'Você'], [PAL.pink, 'Inimigos (cor = tipo)'], [PAL.gold, 'Elite / sucata'], [PAL.orange, 'Limite da zona']];
+    if (this.mines.length) leg.push([PAL.red, 'Minas']);
+    if (this.hole) leg.push([PAL.purple, 'Buraco negro']);
+    leg.forEach(([c, n], i) => { const y = VH - 30 - (leg.length - 1 - i) * 22; ctx.fillStyle = c; ctx.fillRect(28, y - 5, 10, 10); txt(ctx, n, 46, y, { size: 13, align: 'left', color: '#d8d4ff' }); });
+    txt(ctx, Input.lastType === 'touch' ? 'Arraste para girar · pinça ou +/− para zoom · jogo pausado' : 'Arraste ou WASD: girar · roda ou +/−: zoom · C: centro · M/Esc: fechar · jogo pausado', VW / 2, VH - 22, { size: 13, color: '#a8a4cc' });
+    const B = this.mapButtons();
+    B.center.label = mv.center === 'ship' ? 'CENTRO: NAVE' : 'CENTRO: ZONA';
+    for (const b of Object.values(B)) {
+      roundRect(ctx, b.x, b.y, b.w, b.h, 10); ctx.fillStyle = 'rgba(10,30,50,0.85)'; ctx.fill();
+      ctx.strokeStyle = rgba(PAL.cyan, 0.8); ctx.lineWidth = 2; ctx.stroke();
+      txt(ctx, b.label, b.x + b.w / 2, b.y + b.h / 2, { size: b.label.length < 3 ? 28 : 14, weight: 'bold' });
+    }
   },
 };

@@ -294,7 +294,7 @@ const HelpScreen = {
       '• Jogue com o celular deitado (paisagem)',
       '• Arraste o dedo em QUALQUER lugar para mover — a nave segue o movimento',
       '• O tiro é automático   • Toque nas cartas (embaixo) para usar poderes',
-      '• MODO 3D (experimental, em Opções): mouse/WASD giram a nave 360°, Q/E inclinam, Shift = turbo; no celular, joystick + botão turbo. A mira puxa sozinha para o inimigo à frente; ajuste a SENSIBILIDADE 3D nas opções ou na pausa.',
+      '• MODO 3D (experimental, em Opções): mouse/WASD giram a nave 360°, Q/E inclinam, Shift = turbo; no celular, joystick + botão turbo. A mira puxa sozinha para o inimigo à frente; ajuste a SENSIBILIDADE 3D nas opções ou na pausa. M (ou tocar no radar) abre o MAPA 3D do setor.',
     ], PAL.cyan);
     cy = sec(x2, y + 30, 'ROGUELIKE', [
       '• Cada setor tem 4 ondas e um CHEFE com habilidade própria. Depois dele, escolha o destino no MAPA DO UNIVERSO: cada sistema tem um perigo diferente (★ = rico em sucata).',
