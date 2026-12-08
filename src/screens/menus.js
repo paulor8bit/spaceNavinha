@@ -61,7 +61,7 @@ const MenuScreen = {
 
     const w = 340, h = 54, x = VW / 2 - w / 2;
     let y = 238;
-    if (UI.button(ctx, x, y, w, h, 'JOGAR', { primary: true, color: PAL.pink, size: 24 })) Trans.go(() => { Play.start(); Game.set('play'); });
+    if (UI.button(ctx, x, y, w, h, 'JOGAR', { primary: true, color: PAL.pink, size: 24 })) Trans.go(startRun);
     y += h + 12;
     const affordable = META.some((m) => metaLvl(m.id) < m.max && SAVE.scrap >= metaCost(m, metaLvl(m.id)));
     if (UI.button(ctx, x, y, w, h, 'HANGAR', { sub: affordable ? 'Há melhorias disponíveis!' : 'Atributos permanentes', subColor: affordable ? PAL.gold : null })) Trans.go(() => Game.set('hangar'));
@@ -81,11 +81,17 @@ const MenuScreen = {
       [`SOM: ${st.sfx ? 'SIM' : 'NÃO'}`, () => { st.sfx = !st.sfx; }],
       [`MÚSICA: ${st.music ? 'SIM' : 'NÃO'}`, () => { st.music = !st.music; if (st.music) Sound.resumeMusic(); else Sound.pauseMusic(); }],
       [document.fullscreenElement ? 'SAIR DA TELA CHEIA' : 'TELA CHEIA', toggleFullscreen],
+      [st.mode3d ? 'MODO: 3D (EXPERIMENTAL)' : 'MODO: 2D', () => { st.mode3d = !st.mode3d; }],
     ];
-    const tw = opts.length * ow + (opts.length - 1) * 12;
+    const ws = opts.map((o, i) => (i === opts.length - 1 ? 250 : ow - 20));
+    const tw = ws.reduce((a, b) => a + b, 0) + (opts.length - 1) * 10;
+    let ox = VW / 2 - tw / 2;
     opts.forEach(([label, fn], i) => {
-      if (UI.button(ctx, VW / 2 - tw / 2 + i * (ow + 12), oy, ow, oh, label, { size: 13, color: '#9a95c8' })) { fn(); persist(); }
+      const mode = i === opts.length - 1;
+      if (UI.button(ctx, ox, oy, ws[i], oh, label, { size: 12, color: mode ? (st.mode3d ? PAL.orange : PAL.cyan) : '#9a95c8', sound: 'select' })) { fn(); persist(); }
+      ox += ws[i] + 10;
     });
+    if (st.mode3d) txt(ctx, 'Modo 3D experimental: voo livre 360°. Pilote com o mouse/WASD ou arrastando o dedo.', VW / 2, oy - 14, { size: 12, color: PAL.orange });
 
     scrapBadge(ctx, VW - 24, 44);
     const s = SAVE.stats;
@@ -95,6 +101,12 @@ const MenuScreen = {
     txt(ctx, 'Feito com carinho por Paulinho :)', VW - 20, VH - 16, { size: 12, align: 'right', color: '#8884aa', font: FONT_TITLE });
   },
 };
+
+// inicia a corrida no modo escolhido nas opções (2D é o padrão; 3D é experimental)
+function startRun() {
+  if (SAVE.settings.mode3d) Play3D.launch();
+  else { Play.start(); Game.set('play'); }
+}
 
 function toggleFullscreen() {
   const d = document, el = d.documentElement;
@@ -278,9 +290,11 @@ const HelpScreen = {
       '• Jogue com o celular deitado (paisagem)',
       '• Arraste o dedo em QUALQUER lugar para mover — a nave segue o movimento',
       '• O tiro é automático   • Toque nas cartas (embaixo) para usar poderes',
+      '• MODO 3D (experimental, em Opções): mouse/WASD giram a nave 360°, Q/E inclinam, Shift = turbo; no celular, joystick + botão turbo',
     ], PAL.cyan);
     cy = sec(x2, y + 30, 'ROGUELIKE', [
-      '• Cada setor tem 4 ondas e um CHEFE com habilidade própria. Depois dele, escolha a rota: cada mapa tem um perigo diferente.',
+      '• Cada setor tem 4 ondas e um CHEFE com habilidade própria. Depois dele, escolha o destino no MAPA DO UNIVERSO: cada sistema tem um perigo diferente (★ = rico em sucata).',
+      '• No 2D, inimigo que ESCAPA pela esquerda tira 1 de vida!',
       '• Após cada onda escolha um aprimoramento ou uma CARTA nova para o deck.',
       '• CARTAS: a mão tem 3 cartas; usar gasta energia, que recarrega com o tempo, abates e raspões.',
     ], PAL.pink);
@@ -348,7 +362,7 @@ const GameOverScreen = {
     if (this.t < 0.9) return;
     const bw = 230, bh = 54, gap = 16, tot = bw * 3 + gap * 2, bx = VW / 2 - tot / 2;
     by = Math.min(by + 6, VH - bh - 16);
-    if (UI.button(ctx, bx, by, bw, bh, 'JOGAR DE NOVO', { primary: true, color: PAL.pink, size: 17 })) Trans.go(() => { Play.start(); Game.set('play'); });
+    if (UI.button(ctx, bx, by, bw, bh, 'JOGAR DE NOVO', { primary: true, color: PAL.pink, size: 17 })) Trans.go(startRun);
     if (UI.button(ctx, bx + bw + gap, by, bw, bh, 'HANGAR', { color: PAL.gold, size: 17 })) Trans.go(() => Game.set('hangar'));
     if (UI.button(ctx, bx + (bw + gap) * 2, by, bw, bh, 'MENU', { size: 17 })) Trans.go(() => Game.set('menu'));
   },

@@ -27,10 +27,11 @@ Site: https://spacenavinha.surge.sh/
 - Ao fim de cada onda você escolhe **1 de 3 recompensas**: aprimoramentos (comum, raro ou épico) ou novas **cartas** para o deck. Aprimoramentos: multitiro, perfurante, mísseis teleguiados, drone orbital, munição explosiva, arco voltaico, escudo regenerativo e mais. Os aprimoramentos acumulam e formam builds diferentes a cada partida.
 - Inimigos **elite** (blindado, veloz, furioso, volátil) aparecem cada vez mais conforme os setores avançam.
 - Combos multiplicam a pontuação; passar raspando por balas dá energia.
+- No modo 2D, todo inimigo que **escapa** pela esquerda da tela tira 1 de vida (o escudo absorve).
 
 ### Mapas
 
-Depois de cada chefe você escolhe a **rota** entre dois mapas. Cada um tem visual, perigo, chefe e bônus de sucata próprios:
+Depois de cada chefe abre o **mapa do universo**: uma galáxia com sistemas estelares ligados por rotas, e você escolhe para onde viajar. Sistemas marcados como ricos dão +30% de sucata. Os fundos espaciais (nebulosas, estrelas, galáxias) são pintados proceduralmente pelo código (`src/game/spaceart.js`). Cada um tem visual, perigo, chefe e bônus de sucata próprios:
 
 | Mapa | Perigo | Chefe |
 |---|---|---|
@@ -48,6 +49,19 @@ Cada chefe chega com uma **apresentação** (nome, título e habilidade) e tem u
 ### Cartas e deck
 
 O tiro normal continua automático. Além dele, você tem uma **mão de 3 cartas** compradas do seu deck. Usar uma carta gasta **energia**, que recarrega com o tempo, abates e raspões; a carta vai para o descarte e outra é comprada. São 14 cartas: Pulso EMP, Salva de Mísseis, Bomba de Plasma, Escudo Instantâneo, Sobrecarga, Nova, Nanorreparo, Tempestade Voltaica, Ataque Orbital, Canhão Laser, Lâminas Orbitais, Dobra Temporal, Torreta e Singularidade. Cada nave começa com um deck diferente. Toda carta tem uma ilustração própria em pixel art, gerada pelo código (`src/data/cardart.js`). A mão fica no canto inferior direito e fica transparente quando algo passa por trás dela.
+
+## Modo 3D (experimental)
+
+Ative em **Opções → MODO: 3D (EXPERIMENTAL)** (o padrão é 2D). No 3D a nave voa livre em 360° pelo espaço, num combate em estilo simulador espacial: as naves e chefes viram modelos voxel gerados a partir da pixel art, com radar, marcadores de alvo e todos os chefes, mapas, perigos e cartas adaptados. Não existe a regra de inimigo que escapa.
+
+| | Computador | Celular |
+|---|---|---|
+| Pilotar | mouse ou WASD / setas | joystick (arraste o dedo) |
+| Inclinar | Q / E | — |
+| Turbo | Shift | botão TURBO |
+| Cartas | 1, 2, 3 (ou J, K, L) | toque nas cartas |
+
+Usa [three.js](https://threejs.org) r149 (licença MIT, `vendor/three.LICENSE`).
 
 ## Progressão permanente (entre corridas)
 
@@ -76,6 +90,8 @@ src/core     utilidades, áudio, entrada, efeitos, UI
 src/data     atributos do hangar, naves, perks e cartas
 src/game     jogador, inimigos, chefes, mapas/perigos, deck, projéteis, combate, diretor de ondas, fundo
 src/screens  jogo/HUD e menus
+src/three    modo 3D (modelos voxel e jogo 3D)
+vendor       three.js
 ```
 
 Feito com carinho por Paulinho :)

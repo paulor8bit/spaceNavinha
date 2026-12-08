@@ -34,7 +34,7 @@ const Deck = {
     this.energy -= c.cost;
     this.discard.push(h.id);
     this.hand[i] = null;
-    c.play(p);
+    if (G.mode3d) Play3D.playCard(c); else c.play(p);
     G.cardsPlayed++;
     FX.text(p.x, p.y - 70 - (G.cardsPlayed % 3) * 24, c.name.toUpperCase(), c.color, 20, 1);
     FX.ring(p.x, p.y, c.color, 16, 90, 0.4, 5);

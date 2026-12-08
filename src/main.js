@@ -30,8 +30,9 @@ const LoadingScreen = {
 
 const Game = {
   screen: LoadingScreen, screenName: 'loading', dt: 0,
-  screens: { menu: MenuScreen, hangar: HangarScreen, ships: ShipsScreen, help: HelpScreen, cards: CardsScreen, play: Play, gameover: GameOverScreen },
+  screens: { menu: MenuScreen, hangar: HangarScreen, ships: ShipsScreen, help: HelpScreen, cards: CardsScreen, play: Play, play3d: Play3D, gameover: GameOverScreen },
   set(name, arg) {
+    if (this.screenName === 'play3d' && name !== 'play3d') Play3D.leave();
     this.screenName = name;
     this.screen = this.screens[name];
     UI.resetFocus();
@@ -74,7 +75,7 @@ function frame(ts) {
   ctx.imageSmoothingEnabled = true;
 
   if (isPortrait()) {
-    if (Game.screenName === 'play') Play.pause();
+    if (Game.screenName === 'play' || Game.screenName === 'play3d') Play.pause();
     drawRotate(ctx);
     Input.endFrame();
     return;
@@ -90,7 +91,7 @@ function frame(ts) {
 
 async function boot() {
   canvas = document.getElementById('game');
-  ctx = canvas.getContext('2d', { alpha: false });
+  ctx = canvas.getContext('2d', { alpha: true });
   loadSave();
   Sound.init();
   Input.init(canvas);
@@ -98,7 +99,7 @@ async function boot() {
   window.addEventListener('resize', resize);
   window.addEventListener('orientationchange', () => setTimeout(resize, 200));
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden) { Sound.pauseMusic(); if (Game.screenName === 'play') Play.pause(); }
+    if (document.hidden) { Sound.pauseMusic(); if (Game.screenName === 'play' || (Game.screenName === 'play3d' && G && G.mode3d)) Play.pause(); }
     else Sound.resumeMusic();
   });
   requestAnimationFrame(frame);

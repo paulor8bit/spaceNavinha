@@ -119,6 +119,7 @@ const Director = {
   },
 
   afterPerk() {
+    if (G.mode3d) return Play3D.afterPerk();
     const n = G.afterPerk;
     if (n === 'boss') {
       this.setPhase('bossWarn');
