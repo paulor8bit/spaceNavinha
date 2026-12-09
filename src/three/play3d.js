@@ -986,7 +986,7 @@ const Play3D = {
       case 'emp': this.cardEmp(1); break;
       case 'missiles': for (let i = 0; i < 7; i++) { const tg = this.nearestEnemy(p.pos, 400) ; this.missile(tg); } break;
       case 'plasma': this.pb.push({ pos: p.pos.clone().addScaledVector(fwd, 4), vel: fwd.clone().multiplyScalar(75).addScaledVector(p.vel, 0.8), life: 1.8, dmg: 0, crit: false, pierce: 0, hits: [], color: new THREE.Color('#ff5ad1'), kind: 'plasma', dead: false, r: 2.4 }); break;
-      case 'shield': pl.shield = Math.min(G.stats.shieldMax + 2, pl.shield + 1); this.shieldFlash = 1; break;
+      case 'shield': if (pl.shield >= 1) pl.inv = Math.max(pl.inv, 2); pl.shield = 1; this.shieldFlash = 1; break;
       case 'overclock': pl.overclock = 5; break;
       case 'nova': { const ga = Math.PI * (3 - Math.sqrt(5)); for (let i = 0; i < 40; i++) { const y = 1 - (i / 39) * 2, r = Math.sqrt(1 - y * y), a = i * ga; this.pbullet(p.pos, new THREE.Vector3(Math.cos(a) * r, y, Math.sin(a) * r), 1.2, '#ffd23e'); } break; }
       case 'repair': pl.hp = Math.min(G.stats.maxHp, pl.hp + 1); Sound.play('heal'); break;

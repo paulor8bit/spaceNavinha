@@ -26,6 +26,9 @@ function loadSave() {
   const d = defaultSave();
   try { const raw = localStorage.getItem(SAVE_KEY); if (raw) deepMerge(d, JSON.parse(raw)); } catch (e) { /* ignora */ }
   SAVE = d;
+  // o escudo virou 1 carga só: níveis extras do Gerador de Escudo viram sucata de volta
+  const sl = SAVE.upgrades.shield || 0;
+  if (sl > 1) { SAVE.scrap += [0, 0, 180, 540][Math.min(3, sl)]; SAVE.upgrades.shield = 1; persist(); }
 }
 
 function persist() { try { localStorage.setItem(SAVE_KEY, JSON.stringify(SAVE)); } catch (e) { /* ignora */ } }

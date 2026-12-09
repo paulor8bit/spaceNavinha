@@ -13,7 +13,7 @@ const PERKS = [
   { id: 'multi',     name: 'Multitiro',           icon: 'spread',  rarity: 'rare',   max: 4, desc: '+1 projétil por disparo.', apply: (s) => { s.shots += 1; } },
   { id: 'pierce',    name: 'Perfurante',          icon: 'pierce',  rarity: 'rare',   max: 3, desc: 'Projéteis atravessam +1 inimigo.', apply: (s) => { s.pierce += 1; } },
   { id: 'crit',      name: 'Olho de Águia',       icon: 'crit',    rarity: 'rare',   max: 4, desc: '+10% de chance crítica e +25% de dano crítico.', apply: (s) => { s.crit += 0.1; s.critMul += 0.25; } },
-  { id: 'regen',     name: 'Escudo Regenerativo', icon: 'shield',  rarity: 'rare',   max: 3, desc: '+1 carga máx. de escudo, que se regenera com o tempo.', apply: (s, p) => { s.shieldMax += 1; s.shieldRegen = s.shieldRegen ? s.shieldRegen * 0.75 : 14; p.shield = Math.min(s.shieldMax, p.shield + 1); } },
+  { id: 'regen',     name: 'Escudo Regenerativo', icon: 'shield',  rarity: 'rare',   max: 3, desc: 'O escudo (1 carga) se recarrega sozinho com o tempo. Pegar de novo acelera.', apply: (s, p) => { s.shieldRegen = s.shieldRegen ? s.shieldRegen * 0.8 : 18; p.shield = 1; } },
   { id: 'rear',      name: 'Canhão Traseiro',     icon: 'rear',    rarity: 'rare',   max: 2, desc: 'Também atira para trás.', apply: (s) => { s.rear += 1; } },
   { id: 'repair',    name: 'Nanorreparo',         icon: 'plus',    rarity: 'rare',   max: 3, desc: 'Cura 1 HP ao fim de cada onda e mais drops de reparo.', apply: (s) => { s.waveHeal += 1; s.healDrop += 0.015; } },
   { id: 'missile',   name: 'Mísseis Teleguiados', icon: 'missile', rarity: 'epic',   max: 4, desc: 'Dispara mísseis que perseguem inimigos.', apply: (s) => { s.missiles += 1; } },
@@ -62,7 +62,7 @@ function buildStats(ship) {
     crit: 0.05 + 0.04 * metaLvl('crit'), critMul: 2.5,
     magnet: 120 * (1 + 0.3 * metaLvl('magnet')),
     scrapMul: 1 + 0.12 * metaLvl('greed'),
-    shieldStart: metaLvl('shield'), shieldMax: 2 + metaLvl('shield'), shieldRegen: 0,
+    shieldStart: Math.min(1, metaLvl('shield')), shieldMax: 1, shieldRegen: 0, // escudo de 1 carga só, não acumula
     rear: 0, missiles: 0, drones: 0, explosive: 0, chain: 0,
     waveHeal: 0, healDrop: 0.025,
     energyRate: 1 + 0.15 * metaLvl('emp'), energyStart: 3 + metaLvl('emp'), energyMax: 6, handSize: 3,

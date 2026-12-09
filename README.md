@@ -24,7 +24,7 @@ Site: https://spacenavinha.surge.sh/
 ## O loop roguelike
 
 - Cada corrida atravessa **setores**: 4 ondas geradas aleatoriamente e um **chefe**.
-- Ao fim de cada onda você escolhe **1 de 3 recompensas**: aprimoramentos (comum, raro ou épico) ou novas **cartas** para o deck. Aprimoramentos: multitiro, perfurante, mísseis teleguiados, drone orbital, munição explosiva, arco voltaico, escudo regenerativo e mais. Os aprimoramentos acumulam e formam builds diferentes a cada partida.
+- Ao fim de cada onda você escolhe **1 de 3 recompensas**: aprimoramentos (comum, raro ou épico) ou novas **cartas** para o deck. Aprimoramentos: multitiro, perfurante, mísseis teleguiados, drone orbital, munição explosiva, arco voltaico, escudo regenerativo e mais. O escudo tem **uma carga só** e não acumula: segura um golpe e precisa ser reativado (carta, item ou regeneração). Os aprimoramentos acumulam e formam builds diferentes a cada partida.
 - Inimigos **elite** (blindado, veloz, furioso, volátil) aparecem cada vez mais conforme os setores avançam.
 - Combos multiplicam a pontuação; passar raspando por balas dá energia.
 - No modo 2D, todo inimigo que **escapa** pela esquerda da tela tira 1 de vida (o escudo absorve).

@@ -9,7 +9,7 @@ const CARDS = [
   { id: 'plasma',    name: 'Bomba de Plasma',    icon: 'boom',    color: '#ff5ad1', cost: 1, rarity: 'common', base: true,
     desc: 'Projétil lento que explode em uma grande área.', play: (p) => spawnPlasma(p) },
   { id: 'shield',    name: 'Escudo Instantâneo', icon: 'shield',  color: '#3ef2ff', cost: 2, rarity: 'common', base: true,
-    desc: '+1 carga de escudo (pode passar do máximo).', play: (p) => { p.shield = Math.min(G.stats.shieldMax + 2, p.shield + 1); FX.ring(p.x, p.y, PAL.cyan, 20, 110, 0.5, 6); } },
+    desc: 'Ativa o escudo (1 carga, não acumula). Se já estiver ativo, fica invulnerável por 2s.', play: (p) => { if (p.shield >= 1) p.inv = Math.max(p.inv, 2); p.shield = 1; FX.ring(p.x, p.y, PAL.cyan, 20, 110, 0.5, 6); } },
   { id: 'overclock', name: 'Sobrecarga',         icon: 'clock',   color: '#ffe14a', cost: 1, rarity: 'common', base: true,
     desc: 'Cadência de tiro em dobro por 5 segundos.', play: (p) => { p.overclock = 5; } },
   { id: 'nova',      name: 'Nova',               icon: 'star',    color: '#ffd23e', cost: 1, rarity: 'common', unlock: 60,
