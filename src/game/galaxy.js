@@ -7,7 +7,7 @@ const STAR_SUFFIX = ['Prime', 'IV', 'Nova', 'B', 'Maior', 'Menor', 'VII', 'X', '
 
 function newGalaxy() {
   const g = { layers: [], cur: null, used: new Set() };
-  const start = { layer: 0, y: 0.5, map: MAPS[0], name: 'Sol Azul', next: [], visited: true, rich: false };
+  const start = { layer: 0, y: 0.5, map: MAPS[0], name: 'Sol Azul', next: [], visited: true, rich: false, type: 'fight' };
   g.layers.push([start]);
   g.cur = start;
   for (let i = 0; i < 6; i++) galaxyGrow(g);
@@ -28,8 +28,14 @@ function galaxyGrow(g) {
   for (let j = 0; j < m; j++) {
     const y = (j + 0.5) / m + rand(-0.06, 0.06);
     const opts = MAPS.filter((mp) => mp !== MAPS[0] || L > 2);
-    layer.push({ layer: L, y: clamp(y, 0.1, 0.9), map: pick(opts), name: systemName(g), next: [], visited: false, rich: Math.random() < 0.22 });
+    // tipo do sistema: combate (setor com ondas e chefe), loja ou evento
+    const r = Math.random(), type = r < 0.2 ? 'shop' : r < 0.42 ? 'event' : 'fight';
+    layer.push({ layer: L, y: clamp(y, 0.1, 0.9), map: pick(opts), name: systemName(g), next: [], visited: false, rich: type === 'fight' && Math.random() < 0.22, type });
   }
+  // sempre há pelo menos um combate na camada; lojas aparecem com frequência
+  if (!layer.some((n) => n.type === 'fight')) layer[randInt(0, m - 1)].type = 'fight';
+  if (L % 2 === 1 && !layer.some((n) => n.type === 'shop')) { const c = layer.filter((n) => n.type !== 'fight'); if (c.length) c[0].type = 'shop'; else if (m > 2) layer[m - 1].type = 'shop'; }
+  for (const n of layer) if (n.type !== 'fight') { n.rich = false; n.name = (n.type === 'shop' ? 'Estação ' : 'Anomalia ') + n.name.split(' ')[0]; }
   const n = prev.length, link = (a, b) => { if (!a.next.includes(b)) a.next.push(b); };
   for (let j = 0; j < m; j++) link(prev[Math.round((j * (n - 1)) / Math.max(1, m - 1))], layer[j]);
   for (let i = 0; i < n; i++) {
@@ -78,8 +84,35 @@ function galaxyBackdrop() {
 }
 
 // pequeno planeta que representa o sistema no mapa
+const STOP_INFO = {
+  shop: { color: '#ffd23e', title: 'LOJA ESPACIAL', desc: 'Uma estação de comércio. Gaste a sucata desta corrida em novas armas de tiro automático, cartas, aprimoramentos e reparos.' },
+  event: { color: '#c97bff', title: 'SINAL DESCONHECIDO', desc: 'Algo estranho foi detectado neste sistema. Pode ser sorte grande... ou uma armadilha. Você decide o que fazer quando chegar.' },
+};
 function drawSystem(ctx, nd, x, y, r, o = {}) {
   const m = nd.map, t = performance.now() / 1000;
+  if (nd.type && nd.type !== 'fight') { // estação (loja) ou sinal desconhecido (evento)
+    const info = STOP_INFO[nd.type], col = info.color;
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalAlpha = o.dim ? 0.15 : 0.5 + (o.pulse ? 0.3 * Math.sin(t * 5) : 0);
+    ctx.drawImage(glowSprite(col, 64), x - r * 2.4, y - r * 2.4, r * 4.8, r * 4.8);
+    ctx.globalAlpha = o.dim ? 0.45 : 1; ctx.globalCompositeOperation = 'source-over';
+    if (nd.type === 'shop') {
+      ctx.save(); ctx.translate(x, y); ctx.rotate(t * 0.6);
+      ctx.strokeStyle = col; ctx.lineWidth = 3; ctx.beginPath(); ctx.ellipse(0, 0, r * 1.2, r * 0.5, 0, 0, TAU); ctx.stroke();
+      ctx.restore();
+      ctx.fillStyle = '#2a2140'; ctx.beginPath(); ctx.arc(x, y, r * 0.72, 0, TAU); ctx.fill();
+      ctx.strokeStyle = o.sel ? '#ffffff' : col; ctx.lineWidth = o.sel ? 3 : 2; ctx.stroke();
+      drawIcon(ctx, 'coin', x, y, r * 0.9, col);
+    } else {
+      ctx.fillStyle = 'rgba(40,16,60,0.9)'; ctx.beginPath();
+      for (let i = 0; i < 6; i++) { const a = i * TAU / 6 + t * 0.4; ctx.lineTo(x + Math.cos(a) * r * 0.9, y + Math.sin(a) * r * 0.9); }
+      ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = o.sel ? '#ffffff' : col; ctx.lineWidth = o.sel ? 3 : 2; ctx.stroke();
+      txt(ctx, '?', x, y + 1, { size: r * 1.1, weight: 'bold', color: col });
+    }
+    ctx.globalAlpha = 1;
+    return;
+  }
   ctx.globalCompositeOperation = 'lighter';
   ctx.globalAlpha = o.dim ? 0.15 : 0.5 + (o.pulse ? 0.3 * Math.sin(t * 5) : 0);
   ctx.drawImage(glowSprite(m.accent, 64), x - r * 2.6, y - r * 2.6, r * 5.2, r * 5.2);
@@ -127,7 +160,7 @@ const GalaxyUI = {
     ctx.fillStyle = 'rgba(3,2,11,0.35)'; ctx.fillRect(0, 0, VW, VH);
     const k = easeOutCubic(clamp(this.t / 0.5, 0, 1));
     txt(ctx, 'MAPA DO UNIVERSO', VW / 2, 52, { size: 34, weight: 'bold', glow: 18, glowColor: PAL.cyan, alpha: k });
-    txt(ctx, `Setor ${G.sector} concluído · escolha o próximo sistema`, VW / 2, 88, { size: 15, color: '#b9b4dd', alpha: k });
+    txt(ctx, (g.cur.type === 'fight' ? `Setor ${G.sector} concluído · ` : '') + 'escolha o próximo sistema · sucata da corrida: ' + Math.floor(G.scrap), VW / 2, 88, { size: 15, color: '#b9b4dd', alpha: k });
 
     // rotas
     for (const [nd, p] of pos) {
@@ -168,6 +201,16 @@ const GalaxyUI = {
     // painel do sistema selecionado
     const nd = this.sel, m = nd.map, b = BOSSES[m.boss];
     const pw = Math.min(900, VW - 60), ph = 150, px = VW / 2 - pw / 2, py = VH - ph - 18;
+    if (nd.type && nd.type !== 'fight') {
+      const info = STOP_INFO[nd.type];
+      panel(ctx, px, py, pw, ph, { color: info.color });
+      drawSystem(ctx, nd, px + 90, py + ph / 2, 34, { pulse: true });
+      txt(ctx, nd.name, px + 190, py + 30, { size: 22, weight: 'bold', align: 'left', glow: 10, glowColor: info.color });
+      txt(ctx, info.title + '  ·  SEM COMBATE', px + 190, py + 58, { size: 13, weight: 'bold', align: 'left', color: info.color });
+      drawLines(ctx, info.desc, px + 190, py + 84, pw - 190 - 240, { size: 13, align: 'left', color: '#d6d2f5' });
+      if (UI.button(ctx, px + pw - 214, py + ph - 76, 196, 58, 'VIAJAR', { primary: true, color: info.color, hotkey: 'Enter', icon: 'arrows' })) this.travel();
+      return;
+    }
     panel(ctx, px, py, pw, ph, { color: m.accent });
     mapPreview(ctx, m, px + 14, py + 14, 200, ph - 28);
     const tx = px + 232, tw = pw - 232 - 230;
@@ -183,8 +226,9 @@ const GalaxyUI = {
   travel() {
     const nd = this.sel;
     nd.visited = true; G.galaxy.cur = nd;
-    G.scrapExtra = nd.rich ? 0.3 : 0;
     Sound.play('select');
+    if (nd.type && nd.type !== 'fight') return Stops.open(nd);
+    G.scrapExtra = nd.rich ? 0.3 : 0;
     Play.chooseRoute(nd);
   },
 };

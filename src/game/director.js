@@ -19,7 +19,7 @@ function createRun() {
     sector: 1, wave: 0, wavesPerSector: 4, phase: 'intro', phaseT: 0, budget: 0, waveBudget: 1, spawnT: 0,
     score: 0, scrap: 0, kills: 0, elites: 0, bosses: 0, time: 0, combo: 0, comboT: 0, bestCombo: 0,
     perks: {}, rerolls: stats.rerolls, banner: null, magnetAll: false, afterPerk: null, ended: false,
-    map: MAPS[0], visited: [MAPS[0].id], galaxy: newGalaxy(), scrapExtra: 0, breaches: 0, strikes: [], turrets: [], vortices: [], timewarp: 0, cardsPlayed: 0, intro: null,
+    map: MAPS[0], visited: [MAPS[0].id], galaxy: newGalaxy(), scrapExtra: 0, breaches: 0, weapon: 'blaster', eventsSeen: [], strikes: [], turrets: [], vortices: [], timewarp: 0, cardsPlayed: 0, intro: null,
   };
   G.player = new Player(stats, ship);
   const starts = (ship.startPerks || []).slice();

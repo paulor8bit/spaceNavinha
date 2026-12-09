@@ -197,6 +197,7 @@ const Play = {
     this.drawBanner(ctx);
     if (this.overlay === 'perk') this.drawPerks(ctx);
     else if (this.overlay === 'route') GalaxyUI.draw(ctx);
+    else if (this.overlay === 'stop') Stops.draw(ctx);
     else if (this.overlay === 'pause') this.drawPause(ctx);
   },
 
@@ -248,6 +249,8 @@ const Play = {
     });
     // mapa
     txt(ctx, G.map.name, x0, y + (act.length ? 34 : 8), { size: 12, align: 'left', color: G.map.accent, weight: 'bold', stroke: 3 });
+    const wd = weaponDef();
+    if (wd.id !== 'blaster') txt(ctx, 'ARMA: ' + wd.name.toUpperCase(), x0, y + (act.length ? 52 : 26), { size: 11, align: 'left', color: wd.color, weight: 'bold', stroke: 3 });
 
     // centro: onda / chefe
     const cx = VW / 2;

@@ -297,7 +297,7 @@ const HelpScreen = {
       '• MODO 3D (experimental, em Opções): mouse/WASD giram a nave 360°, Q/E inclinam, Shift = turbo; no celular, joystick + botão turbo. A mira puxa sozinha para o inimigo à frente; ajuste a SENSIBILIDADE 3D nas opções ou na pausa. M (ou tocar no radar) abre o MAPA 3D do setor.',
     ], PAL.cyan);
     cy = sec(x2, y + 30, 'ROGUELIKE', [
-      '• Cada setor tem 4 ondas e um CHEFE com habilidade própria. Depois dele, escolha o destino no MAPA DO UNIVERSO: cada sistema tem um perigo diferente (★ = rico em sucata).',
+      '• Cada setor tem 4 ondas e um CHEFE com habilidade própria. Depois dele, escolha o destino no MAPA DO UNIVERSO: sistemas de combate, LOJAS (armas automáticas, cartas, reparos) e EVENTOS (?) com escolhas arriscadas.',
       '• No 2D, inimigo que ESCAPA pela esquerda tira 1 de vida!',
       '• Após cada onda escolha um aprimoramento ou uma CARTA nova para o deck.',
       '• CARTAS: a mão tem 3 cartas; usar gasta energia, que recarrega com o tempo, abates e raspões.',

@@ -1,12 +1,13 @@
 'use strict';
 // ---------- Projéteis, coletáveis e Pulso EMP ----------
-function spawnPBullet(x, y, ang, mul = 1, kind = 'bolt') {
+function spawnPBullet(x, y, ang, mul = 1, kind = 'bolt', w = null) {
   const s = G.stats, crit = Math.random() < s.crit;
-  const spd = s.bulletSpeed * (kind === 'drone' ? 0.9 : 1);
+  const spd = s.bulletSpeed * (kind === 'drone' ? 0.9 : 1) * (w ? w.spd : 1), sz = (w && w.size) || 1;
   G.pBullets.push({
     x, y, ang, spd, vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd,
     dmg: s.damage * mul * (crit ? s.critMul : 1), crit,
-    pierce: kind === 'drone' ? 0 : s.pierce, hits: [], r: kind === 'drone' ? 7 : 10, kind, life: 1.6, dead: false,
+    pierce: kind === 'drone' ? 0 : s.pierce + ((w && w.pierce) || 0), hits: [], r: (kind === 'drone' ? 7 : 10) * sz, kind, life: (w && w.life) || 1.6, dead: false,
+    color: w && w.id !== 'blaster' ? w.color : null, size: sz, homing: (w && w.homing) || 0, wave: (w && w.wave) || 0, wt: 0,
   });
 }
 
@@ -42,6 +43,15 @@ function updateProjectiles(dt) {
       b.vx = Math.cos(b.ang) * b.spd; b.vy = Math.sin(b.ang) * b.spd;
       FX.glow(b.x - b.vx * 0.02, b.y - b.vy * 0.02, PAL.orange, 1, 30, 0.3, 16);
     }
+    if (b.homing) { // agulhas teleguiadas
+      if (!b.target || b.target.dead || b.target.dying) b.target = nearestEnemy(b.x, b.y, 520);
+      if (b.target) { b.ang += clamp(angleDiff(b.ang, Math.atan2(b.target.y - b.y, b.target.x - b.x)), -b.homing * dt, b.homing * dt); b.vx = Math.cos(b.ang) * b.spd; b.vy = Math.sin(b.ang) * b.spd; }
+    }
+    if (b.wave) { // onda: oscila de lado enquanto avança
+      b.wt += dt;
+      const pv = Math.cos(b.wt * 13) * 330;
+      b.x -= Math.sin(b.ang) * pv * dt; b.y += Math.cos(b.ang) * pv * dt;
+    }
     b.x += b.vx * dt; b.y += b.vy * dt; b.life -= dt;
     if (b.kind === 'plasma') { FX.glow(b.x, b.y, '#ff5ad1', 1, 40, 0.3, 26); if (b.life <= 0) { explodePlasma(b); continue; } }
     if (b.life <= 0 || b.x > VW + 60 || b.x < -60 || b.y < -60 || b.y > VH + 60) b.dead = true;
@@ -70,8 +80,10 @@ function drawPBullets(ctx) {
       ctx.restore();
       continue;
     }
-    const spr = b.kind === 'drone' ? boltSprite(PAL.purple, 16, 5) : b.crit ? boltSprite(PAL.yellow, 30, 7) : boltSprite(PAL.cyan, 28, 6);
-    if (b.ang === 0) ctx.drawImage(spr, b.x - spr.width / 2, b.y - spr.height / 2);
+    const sz = b.size || 1;
+    const spr = b.kind === 'drone' ? boltSprite(PAL.purple, 16, 5) : b.crit ? boltSprite(PAL.yellow, Math.round(30 * sz), Math.round(7 * sz)) : boltSprite(b.color || PAL.cyan, Math.round(28 * sz * (sz > 1.5 ? 1.8 : 1)), Math.round(6 * sz));
+    if (b.homing || b.wave) { const a = b.homing ? b.ang : b.ang + Math.atan2(Math.cos(b.wt * 13) * 330, b.spd); ctx.save(); ctx.translate(b.x, b.y); ctx.rotate(a); ctx.drawImage(spr, -spr.width / 2, -spr.height / 2); ctx.restore(); }
+    else if (b.ang === 0) ctx.drawImage(spr, b.x - spr.width / 2, b.y - spr.height / 2);
     else { ctx.save(); ctx.translate(b.x, b.y); ctx.rotate(b.ang); ctx.drawImage(spr, -spr.width / 2, -spr.height / 2); ctx.restore(); }
   }
   ctx.globalCompositeOperation = 'source-over';

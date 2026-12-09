@@ -824,7 +824,7 @@ const Play3D = {
     const firing = SAVE.settings.autoFire || Input.down('Space') || this.mouseFiring();
     p.fireT -= dt;
     if (firing && p.fireT <= 0 && pl.laserT <= 0 && G.phase !== 'warp') {
-      p.fireT = s.fireDelay * (pl.overclock > 0 ? 0.5 : 1) * 1.05;
+      p.fireT = s.fireDelay * weaponDef().delay * (pl.overclock > 0 ? 0.5 : 1) * 1.05;
       this.fire();
     }
     // mísseis (perk)
@@ -892,22 +892,32 @@ const Play3D = {
     let aim = fwd;
     if (tg) { const t = tg.pos.distanceTo(p.pos) / 170; aim = tg.pos.clone().addScaledVector(tg.dir, tg.d ? tg.d.speed * t : 0).sub(p.pos).normalize(); }
     this.lockT = tg;
-    const n = s.shots;
-    for (let i = 0; i < n; i++) {
-      const o = n === 1 ? 0 : i / (n - 1) - 0.5;
-      const dir = aim.clone().addScaledVector(right, o * 0.09 * Math.min(n, 4)).normalize();
-      const from = p.pos.clone().addScaledVector(right, (i % 2 ? 1 : -1) * 1.4).addScaledVector(up, -0.2);
-      this.pbullet(from, dir, 1, n > 1 && i % 2 ? '#ff7ae0' : '#7ff6ff');
+    const n = s.shots, w = weaponDef(), base = w.id === 'blaster';
+    if (w.fan) { // leque horizontal; o multitiro acrescenta 2 tiros por nível
+      const k = w.fan + (n - 1) * 2;
+      for (let i = 0; i < k; i++) {
+        const dir = aim.clone().addScaledVector(right, (i / (k - 1) - 0.5) * w.fanAng).normalize();
+        this.pbullet(p.pos.clone().addScaledVector(up, -0.2), dir, w.dmg, w.color, null, w);
+      }
+    } else {
+      for (let i = 0; i < n; i++) {
+        const o = n === 1 ? 0 : i / (n - 1) - 0.5;
+        const dir = aim.clone().addScaledVector(right, o * 0.09 * Math.min(n, 4));
+        if (w.jitter) dir.add(new THREE.Vector3().randomDirection().multiplyScalar(w.jitter));
+        dir.normalize();
+        const from = p.pos.clone().addScaledVector(right, (i % 2 ? 1 : -1) * 1.4).addScaledVector(up, -0.2);
+        this.pbullet(from, dir, w.dmg, base ? (n > 1 && i % 2 ? '#ff7ae0' : '#7ff6ff') : w.color, null, w);
+      }
     }
     for (let i = 0; i < s.rear; i++) this.pbullet(p.pos.clone(), fwd.clone().negate().addScaledVector(right, (i - (s.rear - 1) / 2) * 0.1).normalize(), 0.7, '#ffb36b');
     Sound.play('shoot');
   },
 
-  pbullet(from, dir, mul, color, kind) {
-    const s = G.stats;
+  pbullet(from, dir, mul, color, kind, w) {
+    const s = G.stats, sz = (w && w.size) || 1;
     let dmg = s.damage * mul, crit = false;
     if (Math.random() < s.crit) { dmg *= s.critMul; crit = true; }
-    this.pb.push({ pos: from.clone(), vel: dir.clone().multiplyScalar(170 * (s.bulletSpeed / 980)).addScaledVector(this.p.vel, 0.6), life: 1.6, dmg, crit, pierce: s.pierce, hits: [], color: new THREE.Color(crit ? '#ffe14a' : color), kind: kind || 'shot', dead: false, r: 0.6 });
+    this.pb.push({ pos: from.clone(), vel: dir.clone().multiplyScalar(170 * (s.bulletSpeed / 980) * (w ? w.spd : 1)).addScaledVector(this.p.vel, 0.6), life: (w && w.life) || 1.6, dmg, crit, pierce: s.pierce + ((w && w.pierce) || 0), hits: [], color: new THREE.Color(crit ? '#ffe14a' : color), kind: kind || 'shot', dead: false, r: 0.6 * sz, size: sz, homing: (w && w.homing) || 0, wave: (w && w.wave) || 0, wt: 0 });
   },
   missile(tg) {
     const p = this.p, dir = new THREE.Vector3().randomDirection().add(new THREE.Vector3(0, 0, 1).applyQuaternion(p.q)).normalize();
@@ -933,6 +943,15 @@ const Play3D = {
         this.trail.add(b.pos.x, b.pos.y, b.pos.z, 0, 0, 0, 0.45, PAL.orange, 2);
       }
       if (b.kind === 'plasma') this.halos.add(b.pos.x, b.pos.y, b.pos.z, 0, 0, 0, 0.2, '#ff5ad1');
+      if (b.homing) { // agulhas teleguiadas
+        if (!b.target || b.target.dead) b.target = this.nearestEnemy(b.pos, 220);
+        if (b.target) { const sp = b.vel.length(), want = b.target.pos.clone().sub(b.pos).normalize().multiplyScalar(sp); b.vel.lerp(want, 1 - Math.exp(-b.homing * dt)).setLength(sp); }
+      }
+      if (b.wave) { // onda: espiral em volta da trajetória
+        b.wt += dt;
+        const f = this.v.e.copy(b.vel).normalize(), side = this.v.f.set(0, 1, 0).cross(f).normalize(), up2 = f.clone().cross(side);
+        b.pos.addScaledVector(side, Math.cos(b.wt * 13) * 18 * dt).addScaledVector(up2, Math.sin(b.wt * 13) * 18 * dt);
+      }
       b.pos.addScaledVector(b.vel, dt); b.life -= dt;
       if (b.life <= 0) { if (b.kind === 'plasma') this.plasmaBoom(b); b.dead = true; continue; }
       // bloqueio pelos orbes do Dreadnought
@@ -1251,7 +1270,7 @@ const Play3D = {
     let i = 0;
     for (const b of this.pb) {
       if (i >= 600) break;
-      O.position.copy(b.pos); O.lookAt(v.d.copy(b.pos).add(b.vel)); O.scale.setScalar(b.kind === 'plasma' ? 6 : b.kind === 'missile' ? 1.6 : 1);
+      O.position.copy(b.pos); O.lookAt(v.d.copy(b.pos).add(b.vel)); O.scale.setScalar(b.kind === 'plasma' ? 6 : b.kind === 'missile' ? 1.6 : b.size || 1);
       O.updateMatrix(); this.pbMesh.setMatrixAt(i, O.matrix); this.pbMesh.setColorAt(i, b.color); i++;
       if ((i & 1) === 0) this.halos.add(b.pos.x, b.pos.y, b.pos.z, 0, 0, 0, 0.05, b.color);
     }
@@ -1347,6 +1366,7 @@ const Play3D = {
     }
     if (Play.overlay === 'perk') Play.drawPerks(ctx);
     else if (Play.overlay === 'route') GalaxyUI.draw(ctx);
+    else if (Play.overlay === 'stop') Stops.draw(ctx);
     else if (Play.overlay === 'pause') Play.drawPause(ctx);
   },
 

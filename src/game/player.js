@@ -55,7 +55,7 @@ class Player {
     const firing = SAVE.settings.autoFire || Input.lastType === 'touch' || Input.down('Space', 'KeyJ', 'KeyZ');
     this.fireT -= dt;
     this.overclock = Math.max(0, this.overclock - dt);
-    if (firing && this.fireT <= 0 && !this.entering && this.laserT <= 0) { this.fireT = Math.max(0, this.fireT) + s.fireDelay * (this.overclock > 0 ? 0.5 : 1); this.fire(); }
+    if (firing && this.fireT <= 0 && !this.entering && this.laserT <= 0) { this.fireT = Math.max(0, this.fireT) + s.fireDelay * weaponDef().delay * (this.overclock > 0 ? 0.5 : 1); this.fire(); }
     if (this.fireT < -0.5) this.fireT = 0;
 
     // mísseis
@@ -98,11 +98,16 @@ class Player {
   }
 
   fire() {
-    const s = this.s, n = s.shots;
-    const step = n > 1 ? Math.min(0.12, 0.5 / (n - 1)) : 0;
-    for (let i = 0; i < n; i++) {
-      const off = i - (n - 1) / 2;
-      spawnPBullet(this.x + this.w * 0.4, this.y + off * 7, off * step);
+    const s = this.s, n = s.shots, w = weaponDef();
+    if (w.fan) { // leque: o multitiro acrescenta 2 tiros por nível
+      const k = w.fan + (n - 1) * 2;
+      for (let i = 0; i < k; i++) spawnPBullet(this.x + this.w * 0.4, this.y, (i / (k - 1) - 0.5) * w.fanAng, w.dmg, 'bolt', w);
+    } else {
+      const step = n > 1 ? Math.min(0.12, 0.5 / (n - 1)) : 0;
+      for (let i = 0; i < n; i++) {
+        const off = i - (n - 1) / 2;
+        spawnPBullet(this.x + this.w * 0.4, this.y + off * 7, off * step + (w.jitter ? rand(-w.jitter, w.jitter) : 0), w.dmg, 'bolt', w);
+      }
     }
     for (let i = 0; i < s.rear; i++) spawnPBullet(this.x - this.w * 0.35, this.y + (s.rear > 1 ? (i ? 10 : -10) : 0), Math.PI);
     this.muzzle = 0.05;

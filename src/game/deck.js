@@ -19,6 +19,11 @@ const Deck = {
     this.hand.length = this.size();
   },
   add(id) { this.discard.push(id); this.fill(); },
+  remove(id) { // tira uma cópia da carta do deck (loja / eventos)
+    for (const arr of [this.pile, this.discard]) { const i = arr.indexOf(id); if (i >= 0) { arr.splice(i, 1); return; } }
+    const h = this.hand.findIndex((x) => x && x.id === id);
+    if (h >= 0) { this.hand[h] = null; this.fill(); }
+  },
   gain(v) { this.energy = Math.min(G.stats.energyMax, this.energy + v); },
 
   update(dt) {

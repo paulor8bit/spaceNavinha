@@ -31,7 +31,23 @@ Site: https://spacenavinha.surge.sh/
 
 ### Mapas
 
-Depois de cada chefe abre o **mapa do universo**: uma galáxia com sistemas estelares ligados por rotas, e você escolhe para onde viajar. Sistemas marcados como ricos dão +30% de sucata. Os fundos espaciais (nebulosas, estrelas, galáxias) são pintados proceduralmente pelo código (`src/game/spaceart.js`). Cada um tem visual, perigo, chefe e bônus de sucata próprios:
+Depois de cada chefe abre o **mapa do universo**: uma galáxia com sistemas estelares ligados por rotas, e você escolhe para onde viajar. Sistemas marcados como ricos dão +30% de sucata. Além dos sistemas de combate, o mapa tem paradas sem luta:
+
+- **Lojas espaciais**: gaste a sucata da corrida em **armas de tiro automático** novas, cartas, um aprimoramento, reparo, escudo ou para remover uma carta do deck. O que sobrar continua indo para o Hangar no fim.
+- **Eventos (?)**: nave à deriva, mercador encapuzado, cassino pirata, estação médica, fenda temporal, arsenal abandonado, pedido de socorro e nebulosa de energia. Cada um tem escolhas com risco e recompensa.
+
+Armas automáticas (trocam o tiro principal, no 2D e no 3D):
+
+| Arma | Estilo |
+|---|---|
+| Blaster | padrão, tiro reto e equilibrado |
+| Metralhadora Vulcan | muito rápida, tiros fracos que espalham |
+| Espalhador | leque de 5 tiros de curto alcance |
+| Canhão Trilho | lento, tiro enorme que atravessa várias naves |
+| Agulhas Teleguiadas | tiros que fazem curva até o inimigo |
+| Canhão de Onda | tiros ondulantes que cobrem mais área |
+
+Os fundos espaciais (nebulosas, estrelas, galáxias) são pintados proceduralmente pelo código (`src/game/spaceart.js`). Cada um tem visual, perigo, chefe e bônus de sucata próprios:
 
 | Mapa | Perigo | Chefe |
 |---|---|---|
