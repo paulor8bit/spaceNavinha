@@ -87,9 +87,9 @@ const EVENTS = [
     text: 'Uma base militar desativada guarda protótipos de armas. Os sistemas de defesa ainda piscam.',
     choices: () => [
       { label: 'Pegar um protótipo de arma', sub: 'Troca seu tiro automático · 50%: -1 vida', run() {
-        const w = pick(WEAPONS.filter((x) => x.id !== 'blaster' && x.id !== G.weapon));
-        G.weapon = w.id; Sound.play('powerup');
-        let t = `Nova arma instalada: ${w.name}!`;
+        const w = pick(WEAPONS.filter((x) => x.id !== 'blaster' && x.id !== G.weapon && x.id !== G.weapon2));
+        const m = equipWeapon(w.id); Sound.play('powerup');
+        let t = `Nova arma instalada: ${w.name} (${m}).`;
         if (Math.random() < 0.5) { const sh = stopHurt(); t += ' Mas um laser de defesa te acertou na saída. ' + (sh || '(-1 vida)'); }
         return { text: t, good: true, weapon: w };
       } },
@@ -119,6 +119,24 @@ const EVENTS = [
     ] },
 ];
 
+// nebulosa de descanso (não sorteada como evento)
+const REST_EVENT = { id: 'rest', title: 'Nebulosa de Descanso', icon: 'heart', color: '#4dff88',
+  text: 'Uma nebulosa calma, longe de qualquer inimigo. A tripulação pode descansar, treinar ou revisar o equipamento. Escolha uma coisa.',
+  choices: () => {
+    const p = G.player, owned = PERKS.filter((pk) => perkLevel(pk.id) > 0 && perkLevel(pk.id) < pk.max);
+    return [
+      { label: 'Descansar', sub: 'Recupera até 3 de vida e ativa o escudo', run() {
+        const before = p.hp; p.hp = Math.min(G.stats.maxHp, p.hp + 3); p.shield = 1; Sound.play('heal');
+        return { text: `A tripulação descansou: +${p.hp - before} vida e escudo ativo.`, good: true };
+      } },
+      { label: 'Treinar', sub: owned.length ? '+1 nível num aprimoramento que você já tem' : 'Ganha um aprimoramento comum', run() {
+        const pk = owned.length ? pick(owned) : rollPerks(1)[0]; applyPerk(pk); Sound.play('powerup');
+        return { text: `Treino concluído: ${pk.name} (nível ${perkLevel(pk.id)}).`, good: true };
+      } },
+      { label: 'Revisar o deck', sub: 'Remove uma carta do deck, grátis', ok: Deck.all().length > 4, run() { Stops.removing = { price: 0, free: true }; return null; } },
+    ];
+  } };
+
 // ---------------- tela da parada ----------------
 const Stops = {
   node: null, kind: null, t: 0, items: [], ev: null, choices: [], result: null, removing: false,
@@ -126,6 +144,7 @@ const Stops = {
   open(nd) {
     this.node = nd; this.kind = nd.type; this.t = 0; this.removing = false; this.result = null;
     if (this.kind === 'shop') this.items = this.rollShop();
+    else if (this.kind === 'rest') { this.ev = REST_EVENT; this.choices = this.ev.choices(); }
     else {
       const seen = G.eventsSeen || (G.eventsSeen = []);
       let pool = EVENTS.filter((e) => !seen.includes(e.id));
@@ -140,7 +159,7 @@ const Stops = {
 
   rollShop() {
     const items = [];
-    const ws = shuffle(WEAPONS.filter((w) => w.id !== 'blaster' && w.id !== G.weapon)).slice(0, 2);
+    const ws = shuffle(WEAPONS.filter((w) => w.id !== 'blaster' && w.id !== G.weapon && w.id !== G.weapon2)).slice(0, 2);
     for (const w of ws) items.push({ type: 'weapon', w, price: price(w.price) });
     const cards = shuffle(CARDS.filter(cardUnlocked)).slice(0, 2);
     for (const c of cards) items.push({ type: 'card', c, price: price(CARD_PRICE[c.rarity] || 60) });
@@ -157,7 +176,7 @@ const Stops = {
   buy(it) {
     G.scrap -= it.price; it.sold = true;
     Sound.play('powerup');
-    if (it.type === 'weapon') { G.weapon = it.w.id; this.flashText(it.w.name + ' instalada!', it.w.color); }
+    if (it.type === 'weapon') { const m = equipWeapon(it.w.id); this.flashText(it.w.name + ' instalada · ' + m, it.w.color); }
     else if (it.type === 'card') { Deck.add(it.c.id); Sound.play('card'); this.flashText('Carta ' + it.c.name + ' no deck!', it.c.color); }
     else if (it.type === 'perk') { applyPerk(it.p); this.flashText(it.p.name + '!', RARITY[it.p.rarity].color); }
   },
@@ -182,7 +201,9 @@ const Stops = {
   draw(ctx) {
     this.t += Game.dt;
     ctx.fillStyle = 'rgba(4,3,14,0.96)'; ctx.fillRect(0, 0, VW, VH);
-    if (this.kind === 'shop') this.drawShop(ctx); else this.drawEvent(ctx);
+    if (this.kind === 'shop') this.drawShop(ctx);
+    else if (this.removing) { this.scrapBadge(ctx); txt(ctx, 'REVISAR O DECK', VW / 2, 46, { size: 34, weight: 'bold', glow: 18, glowColor: PAL.green }); this.drawRemove(ctx); }
+    else this.drawEvent(ctx);
     if (this.flash) {
       this.flash.t += Game.dt;
       const k = this.flash.t / 1.4;
@@ -219,12 +240,14 @@ const Stops = {
       const col = it.type === 'weapon' ? it.w.color : it.type === 'card' ? it.c.color : RARITY[it.p.rarity].color;
       ctx.globalAlpha = it.sold ? 0.45 : 1;
       if (UI.button(ctx, x, y, cw, ch, '', { color: col, disabled: !can, hotkey: 'Digit' + (i + 1), sound: 'select', r: 16 })) this.buy(it);
+      if (!it.sold && it.type !== 'weapon') drawSynergyTag(ctx, it.type === 'card' ? 'card:' + it.c.id : it.p.id, x, y, cw);
       if (it.type === 'weapon') {
         txt(ctx, 'ARMA AUTOMÁTICA', x + cw / 2, y + 20, { size: 12, weight: 'bold', color: col });
         txt(ctx, it.w.name, x + cw / 2, y + 46, { size: it.w.name.length > 16 ? 15 : 17, weight: 'bold' });
         drawWeaponPreview(ctx, it.w, x + 12, y + 64, cw - 24, 80);
         drawLines(ctx, it.w.desc, x + cw / 2, y + 166, cw - 26, { size: 13, color: '#d6d2f5' });
-        drawLines(ctx, weaponStats(it.w), x + cw / 2, y + ch - 76, cw - 20, { size: 11, color: rgba(col, 0.95), weight: 'bold' });
+        drawLines(ctx, weaponStats(it.w), x + cw / 2, y + ch - 82, cw - 20, { size: 11, color: rgba(col, 0.95), weight: 'bold' });
+        if (!it.sold) txt(ctx, G.weapon2 ? 'substitui ' + weaponDef().name : 'a atual vira reserva', x + cw / 2, y + ch - 48, { size: 10, color: '#a8a4cc' });
       } else if (it.type === 'card') {
         txt(ctx, 'CARTA · custo ' + it.c.cost, x + cw / 2, y + 20, { size: 12, weight: 'bold', color: '#7fe9ff' });
         drawCard(ctx, it.c, x + 22, y + 36, cw - 44, ch - 92, { glow: 10 });
@@ -251,13 +274,13 @@ const Stops = {
       ctx.globalAlpha = 1;
     });
     const p = G.player;
-    txt(ctx, `Vida ${p.hp}/${G.stats.maxHp} · Escudo ${p.shield ? 'ativo' : 'vazio'} · Arma: ${weaponDef().name} · Deck: ${Deck.all().length} cartas`, VW / 2, sy + sh + 22, { size: 13, color: '#b9b4dd' });
+    txt(ctx, `Vida ${p.hp}/${G.stats.maxHp} · Escudo ${p.shield ? 'ativo' : 'vazio'} · Arma: ${weaponDef().name}${G.weapon2 ? ' (reserva: ' + WEAPON_BY_ID[G.weapon2].name + ')' : ''} · Deck: ${Deck.all().length} cartas`, VW / 2, sy + sh + 22, { size: 13, color: '#b9b4dd' });
     if (UI.button(ctx, VW / 2 - 150, VH - 72, 300, 56, 'SAIR DA LOJA', { primary: true, color: PAL.gold, icon: 'arrows', hotkey: 'Escape' })) this.leave();
   },
 
   drawRemove(ctx) {
     const sv = this.removing, all = Deck.all().slice().sort();
-    txt(ctx, `Escolha a carta que sai do deck (${sv.price} de sucata)`, VW / 2, 124, { size: 20, weight: 'bold', color: PAL.purple });
+    txt(ctx, sv.free ? 'Escolha a carta que sai do deck' : `Escolha a carta que sai do deck (${sv.price} de sucata)`, VW / 2, 124, { size: 20, weight: 'bold', color: PAL.purple });
     const n = all.length, per = Math.min(9, n), rows = Math.ceil(n / per);
     const cw = Math.min(118, (VW - 120) / per - 12), chh = cw * 1.36, gap = 12;
     const total = per * cw + (per - 1) * gap, x0 = VW / 2 - total / 2, y0 = 156;
@@ -267,6 +290,7 @@ const Stops = {
       if (UI.button(ctx, x - 4, y - 4, cw + 8, chh + 8, '', { color: c.color, r: 10, sound: 'select' })) {
         G.scrap -= sv.price; sv.sold = true; Deck.remove(id); this.removing = false;
         Sound.play('powerup'); this.flashText(c.name + ' removida', PAL.purple);
+        if (this.kind !== 'shop') this.result = { text: `Você tirou ${c.name} do deck. Agora as outras cartas aparecem mais.`, good: true };
       }
       drawCard(ctx, c, x, y, cw, chh, {});
     });
@@ -286,7 +310,7 @@ const Stops = {
     ctx.beginPath(); ctx.arc(VW / 2, py + 70, 42, 0, TAU); ctx.fillStyle = 'rgba(8,6,24,0.9)'; ctx.fill();
     ctx.strokeStyle = ev.color; ctx.lineWidth = 2; ctx.stroke();
     drawIcon(ctx, ev.icon, VW / 2, py + 70, 44, ev.color);
-    txt(ctx, 'EVENTO · ' + this.node.name, VW / 2, py + 136, { size: 12, weight: 'bold', color: '#a8a4cc' });
+    txt(ctx, (this.kind === 'rest' ? 'DESCANSO · ' : 'EVENTO · ') + this.node.name, VW / 2, py + 136, { size: 12, weight: 'bold', color: '#a8a4cc' });
     txt(ctx, ev.title.toUpperCase(), VW / 2, py + 164, { size: 28, weight: 'bold', glow: 12, glowColor: ev.color });
     let y = py + 200;
     y += drawLines(ctx, ev.text, VW / 2, y, pw - 120, { size: 17, color: '#e0dcff' }) + 18;
@@ -300,6 +324,7 @@ const Stops = {
         const ok = c.ok !== false;
         if (UI.button(ctx, VW / 2 - 320, y, 640, 64, c.label, { color: ev.color, disabled: !ok, size: 17, sub: c.sub || null, hotkey: 'Digit' + (i + 1), sound: 'select' })) {
           this.result = c.run(); this.t = 0.4;
+          if (this.removing) UI.resetFocus();
         }
         if (Input.lastType !== 'touch') txt(ctx, `[${i + 1}]`, VW / 2 - 296, y + 32, { size: 12, color: '#8884aa' });
         y += 76;

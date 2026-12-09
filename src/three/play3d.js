@@ -210,10 +210,19 @@ const Play3D = {
       this.setPhase('bossWarn');
       Director.banner('ALERTA', 'CHEFE SE APROXIMANDO', PAL.red, 3);
       Sound.play('warning');
-    } else if (n === 'sector') {
+    } else if (n === 'sector' || n === 'elite') {
+      G.eliteFight = false;
       this.setPhase('route');
       Play.openRoutes();
     } else this.startWave();
+  },
+  chooseElite(nd) {
+    G.eliteFight = true; G.eliteBoss = nd.eliteBoss; G.wave = 0;
+    G.map = nd.map; G.visited.push(nd.map.id);
+    this.setPhase('warp');
+    this.warpSwap = false;
+    Director.banner('COMBATE DE ELITE', `${nd.name} · ${BOSSES[nd.eliteBoss].name}`, PAL.red, 2.3);
+    Sound.play('charge');
   },
 
   chooseRoute(nd) {
@@ -245,7 +254,7 @@ const Play3D = {
       }
       case 'clear': if (G.phaseT > 1.6) Director.openPerk(G.wave >= G.wavesPerSector ? 'boss' : 'wave'); break;
       case 'bossWarn':
-        if (G.phaseT > 1.6 && !G.intro) { G.intro = { def: BOSSES[G.map.boss], t: 0, skip: false }; Sound.play('boss'); Sound.setDuck(0.3); }
+        if (G.phaseT > 1.6 && !G.intro) { G.intro = { def: BOSSES[bossKey()], t: 0, skip: false }; Sound.play('boss'); Sound.setDuck(0.3); }
         if (G.intro) {
           G.intro.t += dt;
           if (G.intro.t > 5 || G.intro.skip) { G.intro = null; Sound.setDuck(1); this.spawnBoss(); this.setPhase('boss'); }
@@ -255,7 +264,11 @@ const Play3D = {
       case 'warp':
         this.warpK = Math.min(1, this.warpK + dt * 1.2);
         if (G.phaseT > 1.2 && !this.warpSwap) { this.warpSwap = true; this.setMap(G.map); this.clearEnemies(); this.p.pos.set(0, 0, -220); FX.flash('#ffffff', 0.7); }
-        if (G.phaseT > 2.4) { this.warpK = 0; this.startWave(); }
+        if (G.phaseT > 2.4) {
+          this.warpK = 0;
+          if (G.eliteFight) { this.setPhase('bossWarn'); Director.banner('ALERTA', 'NAVE DE ELITE SE APROXIMANDO', PAL.red, 3); Sound.play('warning'); }
+          else this.startWave();
+        }
         break;
       case 'dying': if (G.phaseT > 0.7) Play.endRun(); break;
     }
@@ -427,7 +440,7 @@ const Play3D = {
 
   // ---------------- chefe ----------------
   spawnBoss() {
-    const key = G.map.boss, def = BOSSES[key], p = this.p;
+    const key = bossKey(), def = BOSSES[key], p = this.p;
     const fwd = new THREE.Vector3(0, 0, 1).applyQuaternion(p.q);
     const at = p.pos.clone().addScaledVector(fwd, 140);
     const geo = enemyGeometry(def.sprite, 1.7);
@@ -441,6 +454,7 @@ const Play3D = {
       patT: 2.5, palette: geo.userData.palette, value: 1500 * s, boomT: 0, pull: 0, nodes: null, abilityT: 4, alpha: 1,
       get frac() { return Math.max(0, this.hp / this.maxHp); },
     };
+    if (G.eliteFight) b.hp *= 0.55;
     b.maxHp = b.hp;
     if (key === 'dread') this.makeNodes(b);
     this.enemies.push(b); G.boss = b;
@@ -665,7 +679,7 @@ const Play3D = {
         Director.banner('CHEFE DERROTADO', `+${fmtNum(b.value)} pontos`, PAL.gold, 2.2);
       }
     } else if (G.phaseT > 3) for (const s of this.scrap) s.magnet = true;
-    if (G.phaseT > 4.6) { G.boss = null; Director.openPerk('sector', 'rare'); }
+    if (G.phaseT > 4.6) { G.boss = null; Director.openPerk(G.eliteFight ? 'elite' : 'sector', 'rare'); }
   },
 
   // ---------------- dano / mortes ----------------
@@ -737,6 +751,7 @@ const Play3D = {
     if (pl.shield > 0) {
       pl.shield--; pl.inv = 1; pl.regenT = 0;
       this.shieldFlash = 1; FX.shake(0.3); Sound.play('shield');
+      if (hasSyn('fortress')) { for (const b of this.eb) if (b.pos.distanceTo(this.p.pos) < 45) b.dead = true; this.shock(this.p.pos, PAL.cyan, 45); }
       return;
     }
     pl.hp--; pl.inv = 1.5;
@@ -823,7 +838,8 @@ const Play3D = {
     // tiro
     const firing = SAVE.settings.autoFire || Input.down('Space') || this.mouseFiring();
     p.fireT -= dt;
-    if (firing && p.fireT <= 0 && pl.laserT <= 0 && G.phase !== 'warp') {
+    Arms.update(dt, (k) => this.fireCharged(k));
+    if (firing && p.fireT <= 0 && pl.laserT <= 0 && G.phase !== 'warp' && !pl.charge) {
       p.fireT = s.fireDelay * weaponDef().delay * (pl.overclock > 0 ? 0.5 : 1) * 1.05;
       this.fire();
     }
@@ -844,7 +860,7 @@ const Play3D = {
       dr.mesh.position.copy(p.pos).addScaledVector(right, Math.cos(a) * 5).addScaledVector(up, Math.sin(a) * 5);
       dr.mesh.rotation.y += dt * 4;
       dr.fireT -= dt;
-      if (dr.fireT <= 0) { const tg = this.nearestEnemy(dr.mesh.position, 150); if (tg) { dr.fireT = 0.55; this.pbullet(dr.mesh.position, tg.pos.clone().sub(dr.mesh.position).normalize(), 0.6, '#bfefff'); } }
+      if (dr.fireT <= 0) { const tg = this.nearestEnemy(dr.mesh.position, 150); if (tg) { dr.fireT = 0.55; this.pbullet(dr.mesh.position, tg.pos.clone().sub(dr.mesh.position).normalize(), 0.6, '#bfefff', 'drone'); } }
     });
 
     // visual: inclinação nas curvas e brilho do motor
@@ -857,6 +873,12 @@ const Play3D = {
     const back = v.b.set(0, 0, -1).applyQuaternion(p.q);
     const ep = v.c.copy(p.pos).addScaledVector(back, 3);
     for (const sx of [-0.6, 0.6]) { const q = v.d.copy(ep).addScaledVector(v.c.set(1, 0, 0).applyQuaternion(p.q), sx); this.trail.add(q.x, q.y, q.z, back.x * 6, back.y * 6, back.z * 6, p.boosting ? 0.6 : 0.35, p.boosting ? '#9ff6ff' : '#3ef2ff', 1); }
+    if (pl.charge > 0) { // energia acumulando no bico
+      const k = Arms.chargeK(), nose = v.c.copy(p.pos).addScaledVector(v.d.set(0, 0, 1).applyQuaternion(p.q), 3.5);
+      for (let i = 0; i < 1 + Math.floor(k * 3); i++) this.halos.add(nose.x + rand(-0.4, 0.4), nose.y + rand(-0.4, 0.4), nose.z + rand(-0.4, 0.4), 0, 0, 0, 0.08, k >= 1 ? PAL.yellow : PAL.cyan);
+      const in1 = new THREE.Vector3().randomDirection().multiplyScalar(4 + 3 * k);
+      this.sparks.add(nose.x + in1.x, nose.y + in1.y, nose.z + in1.z, -in1.x * 3, -in1.y * 3, -in1.z * 3, 0.3, '#ffffff', 0.5);
+    }
     this.shieldFlash = Math.max(0, (this.shieldFlash || 0) - dt * 2);
     this.shieldMesh.visible = pl.shield > 0 || this.shieldFlash > 0;
     this.shieldMesh.material.opacity = 0.03 + 0.02 * pl.shield + this.shieldFlash * 0.35;
@@ -869,7 +891,7 @@ const Play3D = {
     return { x: -f(dx), y: -f(dy) };
   },
   stickCurve(v) { const a = clamp((Math.abs(v) - 0.12) / 0.88, 0, 1); return a * a * Math.sign(v); },
-  mouseFiring() { for (const pt of Input.pointers.values()) if (pt.type === 'mouse' && pt.role !== 'ui') return true; return false; },
+  mouseFiring() { for (const pt of Input.pointers.values()) if (pt.type === 'mouse' && pt.role !== 'ui' && pt.button !== 2) return true; return false; },
 
   aimAssist(from, fwd, minCos = 0.95) {
     let best = null, bs = -1;
@@ -913,6 +935,16 @@ const Play3D = {
     Sound.play('shoot');
   },
 
+  fireCharged(k) {
+    const p = this.p, fwd = new THREE.Vector3(0, 0, 1).applyQuaternion(p.q);
+    const tg = this.aimAssist(p.pos, fwd);
+    const dir = tg ? tg.pos.clone().sub(p.pos).normalize() : fwd;
+    this.pbullet(p.pos.clone().addScaledVector(fwd, 3), dir, 3 + 9 * k, k >= 1 ? PAL.yellow : '#bff8ff', 'charge', { spd: 1.25, size: 2.2 + 3 * k, pierce: 99 });
+    this.p.fireT = 0.25;
+    this.shock(p.pos.clone().addScaledVector(fwd, 4), k >= 1 ? PAL.yellow : PAL.cyan, 6 + 10 * k);
+    FX.shake(0.15 + 0.35 * k);
+    Sound.play(k >= 1 ? 'laser' : 'missile');
+  },
   pbullet(from, dir, mul, color, kind, w) {
     const s = G.stats, sz = (w && w.size) || 1;
     let dmg = s.damage * mul, crit = false;
@@ -943,6 +975,7 @@ const Play3D = {
         this.trail.add(b.pos.x, b.pos.y, b.pos.z, 0, 0, 0, 0.45, PAL.orange, 2);
       }
       if (b.kind === 'plasma') this.halos.add(b.pos.x, b.pos.y, b.pos.z, 0, 0, 0, 0.2, '#ff5ad1');
+      if (b.kind === 'charge') this.halos.add(b.pos.x, b.pos.y, b.pos.z, 0, 0, 0, 0.12, b.size > 4.5 ? PAL.yellow : PAL.cyan);
       if (b.homing) { // agulhas teleguiadas
         if (!b.target || b.target.dead) b.target = this.nearestEnemy(b.pos, 220);
         if (b.target) { const sp = b.vel.length(), want = b.target.pos.clone().sub(b.pos).normalize().multiplyScalar(sp); b.vel.lerp(want, 1 - Math.exp(-b.homing * dt)).setLength(sp); }
@@ -974,8 +1007,10 @@ const Play3D = {
         this.sparks.add(b.pos.x, b.pos.y, b.pos.z, 0, 0, 0, 0.25, '#ffffff');
         for (let i = 0; i < 4; i++) { const v = new THREE.Vector3().randomDirection().multiplyScalar(25); this.sparks.add(b.pos.x, b.pos.y, b.pos.z, v.x, v.y, v.z, 0.3, b.color, 3); }
         Sound.play('hit');
-        if (s.explosive) { for (const o of this.enemies) if (o !== e && !o.dead && o.pos.distanceTo(b.pos) < 6 * s.explosive + o.r) this.damageEnemy(o, b.dmg * 0.5, false); this.flames.add(b.pos.x, b.pos.y, b.pos.z, 0, 0, 0, 0.3, PAL.orange); }
-        if (s.chain && Math.random() < s.chain) { const o = this.nearestEnemy(e.pos, 45, [e]); if (o) { this.lightning([e.pos.clone(), o.pos.clone()], '#9fd8ff', 3); this.damageEnemy(o, b.dmg * 0.6, false); } }
+        if (b.kind === 'missile' && hasSyn('frag')) for (let i = 0; i < 6; i++) this.pbullet(b.pos, new THREE.Vector3().randomDirection(), 0.6, PAL.orange, 'shard');
+        if (b.crit && hasSyn('critboom')) { for (const o of this.enemies) if (o !== e && !o.dead && o.pos.distanceTo(b.pos) < 22 + o.r) this.damageEnemy(o, b.dmg * 0.8, false); this.shock(b.pos, PAL.yellow, 22); }
+        if (s.explosive && b.kind !== 'shard') { for (const o of this.enemies) if (o !== e && !o.dead && o.pos.distanceTo(b.pos) < 6 * s.explosive + o.r) this.damageEnemy(o, b.dmg * 0.5, false); this.flames.add(b.pos.x, b.pos.y, b.pos.z, 0, 0, 0, 0.3, PAL.orange); }
+        if ((s.chain && Math.random() < s.chain) || (b.kind === 'drone' && hasSyn('stormdrone'))) { const o = this.nearestEnemy(e.pos, 45, [e]); if (o) { this.lightning([e.pos.clone(), o.pos.clone()], '#9fd8ff', 3); this.damageEnemy(o, b.dmg * 0.6, false); } }
         if (b.pierce > 0) b.pierce--; else { b.dead = true; break; }
       }
       // asteroides bloqueiam
@@ -1020,7 +1055,7 @@ const Play3D = {
         if (!best) { Deck.gain(c.cost); break; }
         this.spawnStrike(best.pos.clone(), 14, 0.55, false, 30 * G.stats.damage, best); break;
       }
-      case 'laser': pl.laserT = 2.5; Sound.play('laser'); break;
+      case 'laser': pl.laserT = hasSyn('laserx') ? 4 : 2.5; Sound.play('laser'); break;
       case 'blades': pl.blades = 6; break;
       case 'timewarp': G.timewarp = 4; FX.flash('#7fe9ff', 0.25); break;
       case 'turret': {
@@ -1079,11 +1114,12 @@ const Play3D = {
         this.scene.add(this.laserMesh);
       }
       this.laserMesh.visible = true;
-      this.placeBeam(this.laserMesh, p.pos.clone().addScaledVector(fwd, 3), p.pos.clone().addScaledVector(fwd, 330), 1.2 + Math.sin(this.t * 40) * 0.2);
+      const sup = hasSyn('laserx');
+      this.placeBeam(this.laserMesh, p.pos.clone().addScaledVector(fwd, 3), p.pos.clone().addScaledVector(fwd, 330), (sup ? 2.2 : 1.2) + Math.sin(this.t * 40) * 0.2);
       for (const b of this.eb) { const rel = b.pos.clone().sub(p.pos), al = rel.dot(fwd); if (al > 0 && rel.addScaledVector(fwd, -al).length() < 3) b.dead = true; }
       if (pl.laserTick <= 0) {
         pl.laserTick = 0.08;
-        for (const e of this.enemies) { if (e.dead) continue; const rel = e.pos.clone().sub(p.pos), al = rel.dot(fwd); if (al > 0 && al < 330 && rel.addScaledVector(fwd, -al).length() < 2 + e.r) this.damageEnemy(e, 1.2 * s.damage, false); }
+        for (const e of this.enemies) { if (e.dead) continue; const rel = e.pos.clone().sub(p.pos), al = rel.dot(fwd); if (al > 0 && al < 330 && rel.addScaledVector(fwd, -al).length() < (sup ? 4 : 2) + e.r) this.damageEnemy(e, (sup ? 2.4 : 1.2) * s.damage, false); }
       }
     } else if (this.laserMesh) this.laserMesh.visible = false;
     // lâminas
@@ -1187,6 +1223,7 @@ const Play3D = {
       let used = false;
       for (let i = 0; i < Deck.size(); i++) { const r = Play.cardRect(i); if (UI.inside(pt.x, pt.y, r.x, r.y - 10, r.w, r.h + 10)) { pt.role = 'ui'; Deck.play(i); used = true; break; } }
       if (used) continue;
+      if (Arms.claim(pt)) continue;
       const bp = this.boostPos();
       if (pt.type !== 'mouse' && dist2(pt.x, pt.y, bp.x, bp.y) < (bp.r + 12) ** 2) { pt.role = 'boost'; continue; }
       if (pt.type !== 'mouse' && !this.joy) { pt.role = 'joy'; this.joy = { id: pt.id, x0: pt.x, y0: pt.y, dx: 0, dy: 0 }; }
@@ -1356,12 +1393,13 @@ const Play3D = {
     FX.drawFlash(ctx);
     Play.hintT = 99;
     Play.drawHUD(ctx);
+    if (!Play.overlay) Arms.draw(ctx);
     this.drawRadar(ctx);
     Play.drawBanner(ctx);
     if (this.cardBanner) { const k = this.cardBanner.t / 1.2; txt(ctx, this.cardBanner.name.toUpperCase(), VW / 2, VH * 0.62 - k * 30, { size: 24, weight: 'bold', color: this.cardBanner.color, alpha: 1 - k, stroke: 4 }); }
     if (this.boundWarn) txt(ctx, 'FORA DA ZONA DE COMBATE — RETORNANDO', VW / 2, 120, { size: 18, weight: 'bold', color: PAL.orange, stroke: 4, alpha: 0.6 + 0.4 * Math.sin(this.t * 8) });
     if (G.wave <= 1 && G.sector === 1 && G.phaseT < 7 && G.phase !== 'perk') {
-      const msg = Input.lastType === 'touch' ? 'Arraste para pilotar · botão TURBO · toque nas cartas · toque no radar: mapa' : 'Mouse ou WASD/Setas: pilotar · Q/E: girar · Shift: turbo · 1-3: cartas · M: mapa';
+      const msg = Input.lastType === 'touch' ? 'Arraste para pilotar · TURBO · segure CARGA: tiro carregado · radar: mapa' : 'Mouse/WASD: pilotar · Shift: turbo · 1-3: cartas · segure C ou botão direito: tiro carregado · M: mapa';
       txt(ctx, msg, VW / 2, VH * 0.3, { size: 17, weight: 'bold', stroke: 4, alpha: Math.min(1, 7 - G.phaseT) });
     }
     if (Play.overlay === 'perk') Play.drawPerks(ctx);

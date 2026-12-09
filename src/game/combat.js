@@ -43,13 +43,24 @@ function killEnemy(e) {
 function bulletHit(b, e) {
   damageEnemy(e, b.dmg, b.crit, b.x, b.y);
   const s = G.stats;
-  if (s.explosive > 0 && b.kind !== 'drone') {
+  // sinergia: mísseis de fragmentação
+  if (b.kind === 'missile' && hasSyn('frag')) {
+    for (let i = 0; i < 6; i++) spawnPBullet(b.x, b.y, (i / 6) * TAU + rand(0.3), 0.6, 'shard');
+    FX.ring(b.x, b.y, PAL.orange, 6, 70, 0.3, 4);
+  }
+  // sinergia: tiro fatal (crítico explode)
+  if (b.crit && hasSyn('critboom')) {
+    const R2 = 120 * 120;
+    FX.ring(b.x, b.y, PAL.yellow, 10, 120, 0.4, 6); FX.glow(b.x, b.y, PAL.yellow, 3, 60, 0.35, 50);
+    for (const o of G.enemies) if (o !== e && !o.dead && dist2(o.x, o.y, b.x, b.y) < R2 + o.r * o.r) damageEnemy(o, b.dmg * 0.8, false, o.x, o.y);
+  }
+  if (s.explosive > 0 && b.kind !== 'drone' && b.kind !== 'shard') {
     const R = 45 + 22 * s.explosive, R2 = R * R;
     FX.ring(b.x, b.y, PAL.orange, 6, R, 0.3, 4);
     FX.glow(b.x, b.y, PAL.orange, 2, 40, 0.3, 40);
     for (const o of G.enemies) if (o !== e && !o.dead && dist2(o.x, o.y, b.x, b.y) < R2 + o.r * o.r) damageEnemy(o, b.dmg * 0.5, false, o.x, o.y);
   }
-  if (s.chain > 0 && Math.random() < s.chain) {
+  if ((s.chain > 0 && Math.random() < s.chain) || (b.kind === 'drone' && hasSyn('stormdrone'))) {
     const pts = [[e.x, e.y]], used = [e];
     let cur = e;
     for (let i = 0; i < 3; i++) {

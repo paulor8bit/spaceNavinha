@@ -11,6 +11,9 @@ const GROUPS = [
   { cost: 8, w: 4, minWave: 4, spawn() { spawnEnemy('tank', VW + 90, rand(160, VH - 160)); } },
 ];
 
+// chefe da luta atual: o do mapa, ou o minichefe do sistema de elite
+function bossKey() { return G.eliteFight ? G.eliteBoss : G.map.boss; }
+
 function createRun() {
   const ship = SHIPS.find((s) => s.id === SAVE.ship && shipUnlocked(s)) || SHIPS[0];
   const stats = buildStats(ship);
@@ -19,7 +22,7 @@ function createRun() {
     sector: 1, wave: 0, wavesPerSector: 4, phase: 'intro', phaseT: 0, budget: 0, waveBudget: 1, spawnT: 0,
     score: 0, scrap: 0, kills: 0, elites: 0, bosses: 0, time: 0, combo: 0, comboT: 0, bestCombo: 0,
     perks: {}, rerolls: stats.rerolls, banner: null, magnetAll: false, afterPerk: null, ended: false,
-    map: MAPS[0], visited: [MAPS[0].id], galaxy: newGalaxy(), scrapExtra: 0, breaches: 0, weapon: 'blaster', eventsSeen: [], strikes: [], turrets: [], vortices: [], timewarp: 0, cardsPlayed: 0, intro: null,
+    map: MAPS[0], visited: [MAPS[0].id], galaxy: newGalaxy(), scrapExtra: 0, breaches: 0, weapon: 'blaster', weapon2: null, eventsSeen: [], syn: {}, strikes: [], turrets: [], vortices: [], timewarp: 0, cardsPlayed: 0, intro: null,
   };
   G.player = new Player(stats, ship);
   const starts = (ship.startPerks || []).slice();
@@ -73,18 +76,26 @@ const Director = {
         break;
       case 'clear': if (G.phaseT > 1.6) { G.magnetAll = false; this.openPerk(G.wave >= G.wavesPerSector ? 'boss' : 'wave'); } break;
       case 'bossWarn':
-        if (G.phaseT > 1.6 && !G.intro) { G.intro = { def: BOSSES[G.map.boss], t: 0, skip: false }; Sound.play('boss'); Sound.setDuck(0.3); }
+        if (G.phaseT > 1.6 && !G.intro) { G.intro = { def: BOSSES[bossKey()], t: 0, skip: false }; Sound.play('boss'); Sound.setDuck(0.3); }
         if (G.intro) {
           G.intro.t += dt;
           if (G.intro.t > 5 || G.intro.skip) {
             G.intro = null; Sound.setDuck(1);
-            G.boss = new Boss(G.map.boss); G.enemies.push(G.boss); this.setPhase('boss');
+            G.boss = new Boss(bossKey());
+            if (G.eliteFight) { G.boss.maxHp *= 0.55; G.boss.hp = G.boss.maxHp; }
+            G.enemies.push(G.boss); this.setPhase('boss');
             FX.shake(0.6); FX.flash(G.boss.color, 0.3);
           }
         }
         break;
       case 'bossDead': this.bossDeathSeq(dt); break;
-      case 'warp': if (G.phaseT > 2.4) { Background.warpTarget = 0; this.startWave(); } break;
+      case 'warp':
+        if (G.phaseT > 2.4) {
+          Background.warpTarget = 0;
+          if (G.eliteFight) { this.setPhase('bossWarn'); this.banner('ALERTA', 'NAVE DE ELITE SE APROXIMANDO', PAL.red, 3); Sound.play('warning'); }
+          else this.startWave();
+        }
+        break;
       case 'dying': if (G.phaseT > 1.5) Play.endRun(); break;
     }
   },
@@ -125,10 +136,24 @@ const Director = {
       this.setPhase('bossWarn');
       this.banner('ALERTA', 'CHEFE SE APROXIMANDO', PAL.red, 3);
       Sound.play('warning');
-    } else if (n === 'sector') {
+    } else if (n === 'sector' || n === 'elite') {
+      G.eliteFight = false;
       this.setPhase('route');
       Play.openRoutes();
     } else this.startWave();
+  },
+
+  // sistema de elite: só um minichefe (sem ondas), não avança o setor
+  chooseElite(nd) {
+    G.eliteFight = true; G.eliteBoss = nd.eliteBoss; G.wave = 0;
+    G.map = nd.map; G.visited.push(nd.map.id);
+    Background.setTheme(nd.map);
+    Background.warpTarget = 1;
+    Hazards.reset();
+    G.strikes = [];
+    this.setPhase('warp');
+    this.banner('COMBATE DE ELITE', `${nd.name} · ${BOSSES[nd.eliteBoss].name}`, PAL.red, 2.3);
+    Sound.play('charge');
   },
 
   chooseRoute(m, sysName) {
@@ -181,7 +206,7 @@ const Director = {
     } else if (G.phaseT > 3) G.magnetAll = true;
     if (G.phaseT > 4.4) {
       G.magnetAll = false; G.boss = null;
-      this.openPerk('sector', 'rare');
+      this.openPerk(G.eliteFight ? 'elite' : 'sector', 'rare');
     }
   },
 

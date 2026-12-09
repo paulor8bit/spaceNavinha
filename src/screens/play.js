@@ -60,6 +60,7 @@ const Play = {
   },
   chooseRoute(nd) {
     this.overlay = null; Sound.setDuck(1);
+    if (nd.type === 'elite') { if (G.mode3d) Play3D.chooseElite(nd); else Director.chooseElite(nd); return; }
     if (G.mode3d) Play3D.chooseRoute(nd);
     else Director.chooseRoute(nd.map, nd.name);
   },
@@ -118,6 +119,7 @@ const Play = {
         if (UI.inside(p.x, p.y, r.x, r.y - 10, r.w, r.h + 10)) { p.role = 'ui'; Deck.play(i); onCard = true; break; }
       }
       if (onCard || p.type === 'mouse') continue;
+      if (Arms.claim(p)) continue;
       if (Input.moveId == null) { Input.moveId = p.id; p.role = 'move'; }
     }
     if (!this.overlay && Input.hit('Escape', 'KeyP', 'Enter')) { this.pause(); return; }
@@ -194,6 +196,7 @@ const Play = {
 
     if (G.intro) { this.drawBossIntro(ctx); return; }
     this.drawHUD(ctx);
+    if (!this.overlay) Arms.draw(ctx);
     this.drawBanner(ctx);
     if (this.overlay === 'perk') this.drawPerks(ctx);
     else if (this.overlay === 'route') GalaxyUI.draw(ctx);
@@ -250,7 +253,11 @@ const Play = {
     // mapa
     txt(ctx, G.map.name, x0, y + (act.length ? 34 : 8), { size: 12, align: 'left', color: G.map.accent, weight: 'bold', stroke: 3 });
     const wd = weaponDef();
-    if (wd.id !== 'blaster') txt(ctx, 'ARMA: ' + wd.name.toUpperCase(), x0, y + (act.length ? 52 : 26), { size: 11, align: 'left', color: wd.color, weight: 'bold', stroke: 3 });
+    if (wd.id !== 'blaster' || G.weapon2) {
+      const w2 = G.weapon2 && WEAPON_BY_ID[G.weapon2], yy = y + (act.length ? 52 : 26);
+      txt(ctx, 'ARMA: ' + wd.name.toUpperCase(), x0, yy, { size: 11, align: 'left', color: wd.color, weight: 'bold', stroke: 3 });
+      if (w2) txt(ctx, (Input.lastType === 'touch' ? '⇄ ' : '[R] ⇄ ') + w2.name, x0, yy + 16, { size: 10, align: 'left', color: rgba(w2.color, 0.8), weight: 'bold', stroke: 3 });
+    }
 
     // centro: onda / chefe
     const cx = VW / 2;
@@ -308,7 +315,7 @@ const Play = {
           { size: 17, weight: 'bold', alpha: Math.min(1, 6 - this.hintT), stroke: 4 });
       }
     } else if (this.hintT < 8 && G.wave <= 1 && G.sector === 1 && SAVE.stats.runs < 4) {
-      txt(ctx, 'WASD/Setas: mover · Shift: precisão · 1-3 / J K L: cartas · Esc: pausa' + (SAVE.settings.autoFire ? '' : ' · Espaço: atirar'), VW / 2, hy,
+      txt(ctx, 'WASD/Setas: mover · Shift: precisão · 1-3: cartas · segure C ou botão direito: tiro carregado · R: trocar arma' + (SAVE.settings.autoFire ? '' : ' · Espaço: atirar'), VW / 2, hy,
         { size: 16, weight: 'bold', alpha: Math.min(1, 8 - this.hintT), stroke: 4 });
     }
   },
@@ -392,7 +399,7 @@ const Play = {
     // textos
     const lx = Math.max(60, VW * 0.08);
     const k1 = easeOutCubic(clamp((t - 0.5) / 0.5, 0, 1)), k2 = easeOutCubic(clamp((t - 0.9) / 0.5, 0, 1)), k3 = easeOutCubic(clamp((t - 1.5) / 0.5, 0, 1));
-    txt(ctx, 'CHEFE DO SETOR ' + G.sector, lx - (1 - k1) * 200, VH / 2 - 112, { size: 16, align: 'left', weight: 'bold', color: d.color, alpha: k1 * outK });
+    txt(ctx, G.eliteFight ? 'COMBATE DE ELITE · MINICHEFE' : 'CHEFE DO SETOR ' + G.sector, lx - (1 - k1) * 200, VH / 2 - 112, { size: 16, align: 'left', weight: 'bold', color: d.color, alpha: k1 * outK });
     const nameSize = Math.min(64, (VW * 0.55) / (d.name.length * 0.62));
     txt(ctx, d.name, lx - (1 - k1) * 300, VH / 2 - 62, { size: nameSize, align: 'left', font: FONT_TITLE, color: '#fff', glow: 26, glowColor: d.color, alpha: k1 * outK });
     txt(ctx, '“' + d.title + '”', lx - (1 - k2) * 200, VH / 2 - 10, { size: 22, align: 'left', color: '#e8e4ff', alpha: k2 * outK });
@@ -447,6 +454,7 @@ const Play = {
       ctx.globalAlpha = k;
       if (UI.button(ctx, x, y, cw, ch, '', { color: col, hotkey: 'Digit' + (i + 1), sound: 'select', r: 18 })) chosen = p;
       ctx.globalAlpha = k;
+      drawSynergyTag(ctx, p.isCard ? 'card:' + p.card.id : p.id, x, y, cw);
       if (p.isCard) {
         drawCard(ctx, p.card, x + 8, y + 30, cw - 16, ch - 70, { glow: 16 });
         txt(ctx, 'CARTA · custo ' + p.card.cost, x + cw / 2, y + 18, { size: 13, weight: 'bold', color: '#7fe9ff', alpha: k });
@@ -503,6 +511,19 @@ const Play = {
     if (R - L > 190) {
       txt(ctx, `SEU DECK (${deck.length})`, (L + R) / 2, 150, { size: 14, color: '#a8a4cc', weight: 'bold' });
       deck.forEach((id, i) => drawCard(ctx, CARD_BY_ID[id], dx0 + (i % per) * (dw + 6), 170 + Math.floor(i / per) * (dh + 6), dw, dh, {}));
+    }
+    // sinergias (ativas brilham; as outras mostram o que falta) e armas
+    const SL = 24, SR = VW / 2 - 190;
+    if (SR - SL > 220) {
+      const nOn = SYNERGIES.filter((sy) => hasSyn(sy.id)).length;
+      txt(ctx, `SINERGIAS (${nOn}/${SYNERGIES.length})`, (SL + SR) / 2, 150, { size: 14, color: '#a8a4cc', weight: 'bold' });
+      SYNERGIES.forEach((sy, i) => {
+        const on = hasSyn(sy.id), yy = 178 + i * 32;
+        txt(ctx, (on ? '⚡ ' : '') + sy.name, SL + 6, yy, { size: 13, weight: 'bold', align: 'left', color: on ? sy.color : '#6d6a8e' });
+        txt(ctx, sy.needs.map((n) => (synNeedMet(n) ? '✓ ' : '') + synNeedName(n)).join(' + '), SL + 6, yy + 14, { size: 10, align: 'left', color: on ? '#d6d2f5' : '#57547a' });
+      });
+      const wd = weaponDef(), w2 = G.weapon2 && WEAPON_BY_ID[G.weapon2];
+      txt(ctx, 'ARMA: ' + wd.name + (w2 ? '  ·  RESERVA: ' + w2.name : ''), SL + 6, 178 + SYNERGIES.length * 32 + 6, { size: 12, weight: 'bold', align: 'left', color: wd.color });
     }
     // resumo de perks
     const ids = Object.keys(G.perks);

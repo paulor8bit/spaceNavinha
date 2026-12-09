@@ -41,68 +41,219 @@ const _dark = {};
 function silhouetteDark(id) { return _dark[id] || (_dark[id] = silhouette(SHIP_SPRITES[id].img, '#1d1838')); }
 
 // ---------------- Menu principal ----------------
+// Estilo clássico: tela de título ("pressione qualquer tecla"), logo à esquerda,
+// lista vertical de opções com destaque, nave em evidência à direita e rodapé com atalhos.
+function drawLogoLeft(ctx, x, y, size, alpha = 1) {
+  const t = performance.now() / 1000, fy = y + Math.sin(t * 1.4) * 3;
+  ctx.globalAlpha = alpha;
+  ctx.globalCompositeOperation = 'lighter';
+  txt(ctx, 'SPACE', x - 3, fy, { size: size * 0.62, font: FONT_TITLE, align: 'left', color: rgba(PAL.cyan, 0.55) });
+  txt(ctx, 'NAVINHA', x - 3, fy + size * 1.0, { size, font: FONT_TITLE, align: 'left', color: rgba(PAL.cyan, 0.55) });
+  txt(ctx, 'SPACE', x + 3, fy, { size: size * 0.62, font: FONT_TITLE, align: 'left', color: rgba(PAL.pink, 0.55) });
+  txt(ctx, 'NAVINHA', x + 3, fy + size * 1.0, { size, font: FONT_TITLE, align: 'left', color: rgba(PAL.pink, 0.55) });
+  ctx.globalCompositeOperation = 'source-over';
+  txt(ctx, 'SPACE', x, fy, { size: size * 0.62, font: FONT_TITLE, align: 'left', color: '#fff', glow: 22, glowColor: PAL.cyan });
+  txt(ctx, 'NAVINHA', x, fy + size * 1.0, { size, font: FONT_TITLE, align: 'left', color: '#fff', glow: 26, glowColor: PAL.pink });
+  ctx.globalAlpha = 1;
+}
+
+// cena de fundo dos menus: pintura espacial, planeta grande e a nave em destaque
+function drawMenuScene(ctx, t, shipX = VW * 0.7) {
+  Background.draw(ctx);
+  // planeta com anel
+  const m = MAPS[0], px = VW * 0.88, py = VH * 0.24, pr = 150;
+  ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.35;
+  ctx.drawImage(glowSprite(m.accent, 128), px - pr * 2, py - pr * 2, pr * 4, pr * 4);
+  ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
+  const g = ctx.createRadialGradient(px - pr * 0.4, py - pr * 0.4, pr * 0.1, px, py, pr);
+  g.addColorStop(0, m.planet[0]); g.addColorStop(1, m.planet[1]);
+  ctx.fillStyle = g; ctx.beginPath(); ctx.arc(px, py, pr, 0, TAU); ctx.fill();
+  const sh = ctx.createRadialGradient(px + pr * 0.5, py + pr * 0.5, pr * 0.2, px, py, pr * 1.05);
+  sh.addColorStop(0, 'rgba(0,0,0,0)'); sh.addColorStop(1, 'rgba(3,2,12,0.75)');
+  ctx.fillStyle = sh; ctx.beginPath(); ctx.arc(px, py, pr, 0, TAU); ctx.fill();
+  ctx.strokeStyle = rgba(m.accent, 0.5); ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.ellipse(px, py, pr * 1.7, pr * 0.32, -0.3, 0, TAU); ctx.stroke();
+  // nave em destaque, flutuando e inclinando
+  const sx = shipX + Math.sin(t * 0.6) * 18, sy = VH * 0.55 + Math.sin(t * 0.9) * 16;
+  if (Math.random() < 0.7) FX.glow(sx - 120, sy + rand(-8, 8), Math.random() < 0.5 ? PAL.cyan : PAL.blue, 1, 26, 0.5, 30, -520, rand(-20, 20));
+  FX.drawAbove(ctx);
+  const sp = SHIP_SPRITES[SAVE.ship] || SHIP_SPRITES.navinha, sc = 7, w = sp.img.width * sc, h = sp.img.height * sc;
+  const fl = 0.8 + Math.random() * 0.4;
+  ctx.globalCompositeOperation = 'lighter';
+  ctx.drawImage(glowSprite(PAL.cyan, 128), sx - w * 0.5 - 90 * fl, sy - 40 * fl, 130 * fl, 80 * fl);
+  ctx.drawImage(glowSprite('#ffffff'), sx - w * 0.5 - 30 * fl, sy - 14, 50 * fl, 28);
+  ctx.globalCompositeOperation = 'source-over';
+  ctx.save(); ctx.translate(sx, sy); ctx.rotate(Math.sin(t * 0.9) * 0.05);
+  ctx.imageSmoothingEnabled = false; ctx.drawImage(sp.img, -w / 2, -h / 2, w, h); ctx.imageSmoothingEnabled = true;
+  ctx.restore();
+  Background.drawForeground(ctx);
+  Background.drawVignette(ctx);
+}
+
 const MenuScreen = {
-  t: 0,
-  enter() { this.t = 0; UI.resetFocus(); Sound.playMusic('menu'); Background.setTheme(MAPS[0], true); Background.warpTarget = 0; Background.speedMul = 1; Background.camTarget = 0; Background.cruise = 1; },
-  update(dt) { this.t += dt; Background.update(dt); FX.update(dt); },
-  draw(ctx) {
-    Background.draw(ctx);
-    // nave voando no menu
-    const sx = VW * 0.2 + Math.sin(this.t * 0.7) * 40, sy = VH * 0.62 + Math.sin(this.t * 1.1) * 30;
-    if (Math.random() < 0.6) FX.glow(sx - 50, sy, Math.random() < 0.5 ? PAL.cyan : PAL.blue, 1, 20, 0.5, 26, -320, rand(-20, 20));
-    FX.drawAbove(ctx);
-    drawShipPreview(ctx, SAVE.ship, sx, sy, 4.5, false);
-    Background.drawForeground(ctx);
-    Background.drawVignette(ctx);
-
-    const k = easeOutCubic(Math.min(1, this.t / 1.2));
-    drawTitle(ctx, 'Space Navinha', VW / 2, 60 + k * 60, 96);
-    txt(ctx, 'ROGUELIKE ESPACIAL', VW / 2, 200, { size: 18, weight: 'bold', color: PAL.cyan, alpha: k, glow: 12 });
-
-    const w = 340, h = 54, x = VW / 2 - w / 2;
-    let y = 238;
-    if (UI.button(ctx, x, y, w, h, 'JOGAR', { primary: true, color: PAL.pink, size: 24 })) Trans.go(startRun);
-    y += h + 12;
+  t: 0, sel: 0, started: false, titleT: 0,
+  enter() {
+    this.t = 0; UI.resetFocus(); Sound.playMusic('menu');
+    Background.setTheme(MAPS[0], true); Background.warpTarget = 0; Background.speedMul = 1; Background.camTarget = 0; Background.cruise = 1;
+  },
+  items() {
+    const st = SAVE.settings, sh = SHIPS.find((s) => s.id === SAVE.ship);
     const affordable = META.some((m) => metaLvl(m.id) < m.max && SAVE.scrap >= metaCost(m, metaLvl(m.id)));
-    if (UI.button(ctx, x, y, w, h, 'HANGAR', { sub: affordable ? 'Há melhorias disponíveis!' : 'Atributos permanentes', subColor: affordable ? PAL.gold : null })) Trans.go(() => Game.set('hangar'));
-    y += h + 12;
-    const sh = SHIPS.find((s) => s.id === SAVE.ship);
-    if (UI.button(ctx, x, y, w, h, 'NAVES', { sub: `Selecionada: ${sh ? sh.name : ''}` })) Trans.go(() => Game.set('ships'));
-    y += h + 12;
     const newCard = CARDS.some((c) => !cardUnlocked(c) && SAVE.scrap >= c.unlock);
-    if (UI.button(ctx, x, y, w, h, 'CARTAS', { sub: newCard ? 'Há cartas para liberar!' : `${CARDS.filter(cardUnlocked).length}/${CARDS.length} liberadas`, subColor: newCard ? PAL.gold : null })) Trans.go(() => Game.set('cards'));
-    y += h + 12;
-    if (UI.button(ctx, x, y, w, h, 'COMO JOGAR', {})) Trans.go(() => Game.set('help'));
-
-    // opções rápidas
-    const st = SAVE.settings, ow = 200, oh = 42, oy = VH - 70;
-    const opts = [
-      [`AUTO-TIRO: ${st.autoFire ? 'SIM' : 'NÃO'}`, () => { st.autoFire = !st.autoFire; }],
-      [`SOM: ${st.sfx ? 'SIM' : 'NÃO'}`, () => { st.sfx = !st.sfx; }],
-      [`MÚSICA: ${st.music ? 'SIM' : 'NÃO'}`, () => { st.music = !st.music; if (st.music) Sound.resumeMusic(); else Sound.pauseMusic(); }],
-      [document.fullscreenElement ? 'SAIR DA TELA CHEIA' : 'TELA CHEIA', toggleFullscreen],
-      [st.mode3d ? 'MODO: 3D (EXPERIMENTAL)' : 'MODO: 2D', () => { st.mode3d = !st.mode3d; }],
+    return [
+      { label: 'JOGAR', info: st.mode3d ? 'Nova corrida · modo 3D (experimental)' : 'Nova corrida · modo 2D', go: () => Trans.go(startRun) },
+      { label: 'HANGAR', info: affordable ? 'Há melhorias que você pode comprar!' : 'Atributos permanentes da nave', badge: affordable, go: () => Trans.go(() => Game.set('hangar')) },
+      { label: 'NAVES', info: `Selecionada: ${sh ? sh.name : ''}`, go: () => Trans.go(() => Game.set('ships')) },
+      { label: 'CARTAS', info: newCard ? 'Há cartas para liberar!' : `${CARDS.filter(cardUnlocked).length}/${CARDS.length} cartas liberadas`, badge: newCard, go: () => Trans.go(() => Game.set('cards')) },
+      { label: 'OPÇÕES', info: 'Som, controles, tela cheia e modo 2D/3D', go: () => Trans.go(() => Game.set('options')) },
+      { label: 'COMO JOGAR', info: 'Controles, mapa do universo, cartas e sinergias', go: () => Trans.go(() => Game.set('help')) },
     ];
-    const ws = opts.map((o, i) => (i === opts.length - 1 ? 250 : ow - 20));
-    const tw = ws.reduce((a, b) => a + b, 0) + (opts.length - 1) * 10;
-    let ox = VW / 2 - tw / 2;
-    opts.forEach(([label, fn], i) => {
-      const mode = i === opts.length - 1;
-      if (UI.button(ctx, ox, oy, ws[i], oh, label, { size: 12, color: mode ? (st.mode3d ? PAL.orange : PAL.cyan) : '#9a95c8', sound: 'select' })) { fn(); persist(); }
-      ox += ws[i] + 10;
-    });
-    if (st.mode3d) {
-      txt(ctx, 'Modo 3D experimental: voo livre 360°. Pilote com o mouse/WASD ou arrastando o dedo.', VW / 2, oy - 14, { size: 12, color: PAL.orange });
-      const sv = st.sens3d ?? 1;
-      if (UI.button(ctx, VW / 2 - 130, oy - 66, 260, 34, `SENSIBILIDADE 3D: ${['BAIXA', 'MÉDIA', 'ALTA'][sv]}`, { size: 12, color: PAL.orange, sound: 'select' })) { st.sens3d = (sv + 1) % 3; persist(); }
+  },
+  update(dt) {
+    this.t += dt; Background.update(dt); FX.update(dt);
+    if (!this.started) {
+      this.titleT += dt;
+      if (this.titleT > 0.6 && (Input.pressed.size || Input.clicks.length)) { this.started = true; this.t = 0; Sound.play('select'); FX.flash('#ffffff', 0.25); }
+      return;
     }
+    const items = this.items(), n = items.length;
+    if (Input.hit('ArrowDown', 'KeyS')) { this.sel = (this.sel + 1) % n; Sound.play('click'); }
+    if (Input.hit('ArrowUp', 'KeyW')) { this.sel = (this.sel - 1 + n) % n; Sound.play('click'); }
+    if (Input.hit('Enter', 'Space')) { Sound.play('select'); items[this.sel].go(); }
+    for (let i = 0; i < n; i++) {
+      const r = this.itemRect(i);
+      if (Input.lastType === 'mouse' && UI.inside(Input.mouse.x, Input.mouse.y, r.x, r.y, r.w, r.h) && this.sel !== i) { this.sel = i; Sound.play('click'); }
+      for (const c of Input.clicks) if (UI.inside(c.x, c.y, r.x, r.y, r.w, r.h) && UI.inside(c.sx, c.sy, r.x, r.y, r.w, r.h)) { this.sel = i; Sound.play('select'); items[i].go(); }
+    }
+  },
+  itemRect(i) { return { x: 70, y: 274 + i * 52, w: 440, h: 46 }; },
 
+  draw(ctx) {
+    if (!this.started) return this.drawTitleScreen(ctx);
+    drawMenuScene(ctx, this.t);
+    // faixa escura à esquerda para leitura
+    const g = ctx.createLinearGradient(0, 0, VW * 0.6, 0);
+    g.addColorStop(0, 'rgba(3,2,12,0.88)'); g.addColorStop(0.6, 'rgba(3,2,12,0.45)'); g.addColorStop(1, 'rgba(3,2,12,0)');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, VW * 0.6, VH);
+
+    const k = easeOutCubic(Math.min(1, this.t / 0.8));
+    drawLogoLeft(ctx, 70 - (1 - k) * 60, 74, 88, k);
+    ctx.globalAlpha = k;
+    ctx.fillStyle = PAL.cyan; ctx.fillRect(74, 228, 46, 3);
+    txt(ctx, 'ROGUELIKE ESPACIAL', 132, 230, { size: 15, weight: 'bold', align: 'left', color: PAL.cyan });
+    ctx.globalAlpha = 1;
+
+    const items = this.items();
+    items.forEach((it, i) => {
+      const r = this.itemRect(i), on = i === this.sel;
+      const e = easeOutCubic(clamp((this.t - 0.15 - i * 0.07) / 0.45, 0, 1));
+      const cy = r.y + r.h / 2, x = r.x + (1 - e) * -80 + (on ? 14 : 0);
+      ctx.globalAlpha = e;
+      if (on) {
+        const hg = ctx.createLinearGradient(r.x - 20, 0, r.x + r.w, 0);
+        hg.addColorStop(0, rgba(PAL.cyan, 0.38)); hg.addColorStop(0.7, rgba(PAL.cyan, 0.08)); hg.addColorStop(1, rgba(PAL.cyan, 0));
+        ctx.fillStyle = hg; ctx.fillRect(r.x - 20, r.y, r.w + 20, r.h);
+        ctx.fillStyle = PAL.cyan; ctx.fillRect(r.x - 20, r.y, 4, r.h);
+        const ax = r.x - 4 + Math.sin(this.t * 6) * 3;
+        ctx.beginPath(); ctx.moveTo(ax, cy - 8); ctx.lineTo(ax + 10, cy); ctx.lineTo(ax, cy + 8); ctx.closePath(); ctx.fillStyle = '#ffffff'; ctx.fill();
+      }
+      txt(ctx, it.label, x + 18, cy + 1, { size: on ? 32 : 27, weight: 'bold', align: 'left', color: on ? '#ffffff' : '#9e99c8', glow: on ? 14 : 0, glowColor: PAL.cyan });
+      if (it.badge) { ctx.beginPath(); ctx.arc(x + 18 + (on ? 200 : 170), cy - 10, 5, 0, TAU); ctx.fillStyle = PAL.gold; ctx.fill(); }
+      ctx.globalAlpha = 1;
+    });
+    // descrição do item selecionado
+    const sel = items[this.sel], ly = this.itemRect(items.length - 1).y + 84;
+    ctx.fillStyle = rgba(PAL.cyan, 0.5); ctx.fillRect(74, ly - 18, 300, 1);
+    txt(ctx, sel.info, 74, ly + 4, { size: 15, align: 'left', color: '#d6d2f5' });
+
+    // canto superior direito: sucata e recordes
     scrapBadge(ctx, VW - 24, 44);
     const s = SAVE.stats;
     if (s.runs > 0) {
-      txt(ctx, `Recorde: ${fmtNum(s.bestScore)}  ·  Melhor setor: ${s.bestSector}  ·  Corridas: ${s.runs}`, 24, VH - 108, { size: 13, align: 'left', color: '#a8a4cc' });
+      txt(ctx, `RECORDE ${fmtNum(s.bestScore)}`, VW - 26, 92, { size: 14, weight: 'bold', align: 'right', color: '#ffffff', stroke: 3 });
+      txt(ctx, `Melhor setor ${s.bestSector} · ${s.runs} corrida${s.runs === 1 ? '' : 's'}`, VW - 26, 112, { size: 12, align: 'right', color: '#b9b4dd', stroke: 3 });
     }
-    txt(ctx, 'Feito com carinho por Paulinho :)', VW - 20, VH - 16, { size: 12, align: 'right', color: '#8884aa', font: FONT_TITLE });
+    // rodapé com atalhos
+    ctx.fillStyle = 'rgba(3,2,12,0.7)'; ctx.fillRect(0, VH - 40, VW, 40);
+    ctx.fillStyle = rgba(PAL.cyan, 0.35); ctx.fillRect(0, VH - 40, VW, 1);
+    const hint = Input.lastType === 'touch' ? 'Toque numa opção para selecionar' : '↑ ↓  Navegar      ENTER  Selecionar      Mouse: passe e clique';
+    txt(ctx, hint, 28, VH - 19, { size: 13, align: 'left', color: '#b9b4dd' });
+    txt(ctx, 'v3.0  ·  Feito com carinho por Paulinho :)', VW - 24, VH - 19, { size: 12, align: 'right', color: '#8884aa' });
+  },
+
+  drawTitleScreen(ctx) {
+    drawMenuScene(ctx, this.titleT, VW * 0.5);
+    ctx.fillStyle = 'rgba(3,2,12,0.35)'; ctx.fillRect(0, 0, VW, VH);
+    const k = easeOutCubic(Math.min(1, this.titleT / 1.2));
+    drawTitle(ctx, 'Space Navinha', VW / 2, 120 + (1 - k) * -40, 104);
+    txt(ctx, 'ROGUELIKE ESPACIAL', VW / 2, 200, { size: 18, weight: 'bold', color: PAL.cyan, alpha: k, glow: 12 });
+    const a = 0.45 + 0.55 * Math.abs(Math.sin(this.titleT * 2.2));
+    txt(ctx, Input.lastType === 'touch' ? 'TOQUE PARA COMEÇAR' : 'PRESSIONE QUALQUER TECLA', VW / 2, VH - 110, { size: 22, weight: 'bold', alpha: a * k, glow: 14, glowColor: PAL.cyan, stroke: 4 });
+    txt(ctx, 'v3.0  ·  Feito com carinho por Paulinho :)', VW / 2, VH - 30, { size: 12, color: '#8884aa', alpha: k });
+  },
+};
+
+// ---------------- Opções ----------------
+const OptionsScreen = {
+  sel: 0, t: 0,
+  enter() { this.sel = 0; this.t = 0; UI.resetFocus(); },
+  rows() {
+    const st = SAVE.settings, yes = (v) => (v ? 'SIM' : 'NÃO');
+    const flip = (k) => () => { st[k] = !st[k]; };
+    return [
+      { label: 'Modo de jogo', value: st.mode3d ? '3D (EXPERIMENTAL)' : '2D', color: st.mode3d ? PAL.orange : PAL.cyan, act: flip('mode3d'), info: st.mode3d ? 'Voo livre 360° com mira assistida e mapa 3D do setor.' : 'O modo clássico de nave com rolagem lateral.' },
+      { label: 'Sensibilidade 3D', value: ['BAIXA', 'MÉDIA', 'ALTA'][st.sens3d ?? 1], off: !st.mode3d, act: (d) => { st.sens3d = ((st.sens3d ?? 1) + (d || 1) + 3) % 3; }, info: 'Velocidade com que a nave gira no modo 3D.' },
+      { label: 'Tiro automático', value: yes(st.autoFire), act: flip('autoFire'), info: 'Desligado: atire segurando Espaço (no celular é sempre automático).' },
+      { label: 'Efeitos sonoros', value: yes(st.sfx), act: flip('sfx'), info: 'Tiros, explosões e avisos.' },
+      { label: 'Música', value: yes(st.music), act: () => { st.music = !st.music; if (st.music) Sound.resumeMusic(); else Sound.pauseMusic(); }, info: 'Trilha sonora do menu e das fases.' },
+      { label: 'Tremor de tela', value: yes(st.shake), act: flip('shake'), info: 'A tela treme com explosões e impactos.' },
+      { label: 'Números de dano', value: yes(st.numbers), act: flip('numbers'), info: 'Mostra quanto dano cada tiro causa.' },
+      { label: 'Tela cheia', value: document.fullscreenElement ? 'SIM' : 'NÃO', act: toggleFullscreen, info: 'No celular, também trava a tela deitada.' },
+      { label: 'VOLTAR', back: true, act: () => Trans.go(() => Game.set('menu')), info: '' },
+    ];
+  },
+  rowRect(i) { return { x: VW / 2 - 330, y: 150 + i * 54, w: 660, h: 46 }; },
+  update(dt) {
+    this.t += dt; Background.update(dt); FX.update(dt);
+    const rows = this.rows(), n = rows.length;
+    const step = (d) => { let i = this.sel; do { i = (i + d + n) % n; } while (rows[i].off); this.sel = i; Sound.play('click'); };
+    if (Input.hit('ArrowDown', 'KeyS')) step(1);
+    if (Input.hit('ArrowUp', 'KeyW')) step(-1);
+    const r = rows[this.sel];
+    const use = (row, d) => { if (row.off) { Sound.play('deny'); return; } Sound.play('select'); row.act(d); persist(); };
+    if (Input.hit('Enter', 'Space')) use(r, 1);
+    if (!r.back && Input.hit('ArrowRight', 'KeyD')) use(r, 1);
+    if (!r.back && Input.hit('ArrowLeft', 'KeyA')) use(r, -1);
+    if (Input.hit('Escape')) { Trans.go(() => Game.set('menu')); return; }
+    rows.forEach((row, i) => {
+      const q = this.rowRect(i);
+      if (Input.lastType === 'mouse' && !row.off && UI.inside(Input.mouse.x, Input.mouse.y, q.x, q.y, q.w, q.h) && this.sel !== i) this.sel = i;
+      for (const c of Input.clicks) if (UI.inside(c.x, c.y, q.x, q.y, q.w, q.h) && UI.inside(c.sx, c.sy, q.x, q.y, q.w, q.h)) { this.sel = i; use(row, 1); }
+    });
+  },
+  draw(ctx) {
+    drawMenuScene(ctx, performance.now() / 1000, VW * 0.82);
+    ctx.fillStyle = 'rgba(3,2,12,0.72)'; ctx.fillRect(0, 0, VW, VH);
+    txt(ctx, 'OPÇÕES', VW / 2, 80, { size: 44, weight: 'bold', glow: 18, glowColor: PAL.cyan });
+    const rows = this.rows();
+    rows.forEach((row, i) => {
+      const q = this.rowRect(i), on = i === this.sel, cy = q.y + q.h / 2;
+      if (on) {
+        const hg = ctx.createLinearGradient(q.x, 0, q.x + q.w, 0);
+        hg.addColorStop(0, rgba(PAL.cyan, 0.05)); hg.addColorStop(0.5, rgba(PAL.cyan, 0.25)); hg.addColorStop(1, rgba(PAL.cyan, 0.05));
+        ctx.fillStyle = hg; ctx.fillRect(q.x, q.y, q.w, q.h);
+        ctx.fillStyle = PAL.cyan; ctx.fillRect(q.x, q.y + q.h - 2, q.w, 2);
+      } else { ctx.fillStyle = 'rgba(255,255,255,0.04)'; ctx.fillRect(q.x, q.y, q.w, q.h); }
+      const a = row.off ? 0.35 : 1;
+      if (row.back) { txt(ctx, row.label, VW / 2, cy + 1, { size: on ? 22 : 20, weight: 'bold', color: on ? '#fff' : '#b9b4dd' }); return; }
+      txt(ctx, row.label, q.x + 24, cy + 1, { size: 19, weight: 'bold', align: 'left', color: on ? '#fff' : '#c9c5ea', alpha: a });
+      const vc = row.color || (row.value === 'NÃO' ? '#8a88a8' : PAL.cyan);
+      txt(ctx, (on && !row.off ? '◀  ' : '') + row.value + (on && !row.off ? '  ▶' : ''), q.x + q.w - 24, cy + 1, { size: 17, weight: 'bold', align: 'right', color: vc, alpha: a });
+    });
+    const info = rows[this.sel].info;
+    if (info) txt(ctx, info, VW / 2, VH - 70, { size: 15, color: '#d6d2f5' });
+    ctx.fillStyle = 'rgba(3,2,12,0.7)'; ctx.fillRect(0, VH - 40, VW, 40);
+    txt(ctx, Input.lastType === 'touch' ? 'Toque numa opção para mudar' : '↑ ↓  Navegar      ← →  Mudar      ENTER  Selecionar      ESC  Voltar', 28, VH - 19, { size: 13, align: 'left', color: '#b9b4dd' });
   },
 };
 
@@ -288,16 +439,19 @@ const HelpScreen = {
       '• WASD ou setas: mover   • Shift: modo precisão (mais lento)',
       '• Tiro automático (ou Espaço, se desligado nas opções)',
       '• 1, 2, 3 (ou J, K, L): usar as cartas da mão',
+      '• Segure C (ou botão direito): TIRO CARREGADO   • R: trocar de arma',
       '• Esc / P / Enter: pausar   • 1–4: escolher recompensa',
     ], PAL.cyan);
     sec(x1, cy + 22, 'CELULAR', [
       '• Jogue com o celular deitado (paisagem)',
       '• Arraste o dedo em QUALQUER lugar para mover — a nave segue o movimento',
       '• O tiro é automático   • Toque nas cartas (embaixo) para usar poderes',
+      '• Segure CARGA (canto) para o tiro carregado   • ⇄ troca de arma',
       '• MODO 3D (experimental, em Opções): mouse/WASD giram a nave 360°, Q/E inclinam, Shift = turbo; no celular, joystick + botão turbo. A mira puxa sozinha para o inimigo à frente; ajuste a SENSIBILIDADE 3D nas opções ou na pausa. M (ou tocar no radar) abre o MAPA 3D do setor.',
     ], PAL.cyan);
     cy = sec(x2, y + 30, 'ROGUELIKE', [
-      '• Cada setor tem 4 ondas e um CHEFE com habilidade própria. Depois dele, escolha o destino no MAPA DO UNIVERSO: sistemas de combate, LOJAS (armas automáticas, cartas, reparos) e EVENTOS (?) com escolhas arriscadas.',
+      '• Cada setor tem 4 ondas e um CHEFE com habilidade própria. Depois dele, escolha o destino no MAPA DO UNIVERSO: sistemas de combate, LOJAS, EVENTOS (?), DESCANSO (♥) e ELITES (!).',
+      '• SINERGIAS: certos pares de aprimoramentos viram um efeito novo (veja na pausa).',
       '• No 2D, inimigo que ESCAPA pela esquerda tira 1 de vida!',
       '• Após cada onda escolha um aprimoramento ou uma CARTA nova para o deck.',
       '• CARTAS: a mão tem 3 cartas; usar gasta energia, que recarrega com o tempo, abates e raspões.',

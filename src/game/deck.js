@@ -18,7 +18,7 @@ const Deck = {
     for (let i = 0; i < this.size(); i++) if (!this.hand[i]) this.hand[i] = this.next();
     this.hand.length = this.size();
   },
-  add(id) { this.discard.push(id); this.fill(); },
+  add(id) { this.discard.push(id); this.fill(); checkSynergies(); },
   remove(id) { // tira uma cópia da carta do deck (loja / eventos)
     for (const arr of [this.pile, this.discard]) { const i = arr.indexOf(id); if (i >= 0) { arr.splice(i, 1); return; } }
     const h = this.hand.findIndex((x) => x && x.id === id);
@@ -93,11 +93,11 @@ function updatePowers(dt) {
   // laser
   if (p.laserT > 0 && !p.dead) {
     p.laserT -= dt; p.laserTick = (p.laserTick || 0) - dt;
-    const band = 26;
+    const sup = hasSyn('laserx'), band = sup ? 46 : 26;
     for (const b of G.eBullets) if (b.x > p.x && Math.abs(b.y - p.y) < band) b.dead = true;
     if (p.laserTick <= 0) {
       p.laserTick = 0.08;
-      for (const e of G.enemies) if (!e.dead && e.x > p.x && Math.abs(e.y - p.y) < band + e.r) damageEnemy(e, 1.2 * s.damage, false, e.x - e.r, p.y);
+      for (const e of G.enemies) if (!e.dead && e.x > p.x && Math.abs(e.y - p.y) < band + e.r) damageEnemy(e, (sup ? 2.4 : 1.2) * s.damage, false, e.x - e.r, p.y);
     }
   }
 

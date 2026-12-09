@@ -6,7 +6,7 @@ function spawnPBullet(x, y, ang, mul = 1, kind = 'bolt', w = null) {
   G.pBullets.push({
     x, y, ang, spd, vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd,
     dmg: s.damage * mul * (crit ? s.critMul : 1), crit,
-    pierce: kind === 'drone' ? 0 : s.pierce + ((w && w.pierce) || 0), hits: [], r: (kind === 'drone' ? 7 : 10) * sz, kind, life: (w && w.life) || 1.6, dead: false,
+    pierce: kind === 'drone' || kind === 'shard' ? 0 : s.pierce + ((w && w.pierce) || 0), hits: [], r: (kind === 'drone' || kind === 'shard' ? 7 : 10) * sz, kind, life: (w && w.life) || 1.6, dead: false,
     color: w && w.id !== 'blaster' ? w.color : null, size: sz, homing: (w && w.homing) || 0, wave: (w && w.wave) || 0, wt: 0,
   });
 }
@@ -72,6 +72,12 @@ function drawPBullets(ctx) {
       ctx.drawImage(glowSprite('#ffffff'), b.x - 16, b.y - 16, 32, 32);
       continue;
     }
+    if (b.kind === 'charge') {
+      const s = b.r * 2.2 + Math.sin(performance.now() / 40) * 4, col = b.k >= 1 ? PAL.yellow : PAL.cyan;
+      ctx.drawImage(glowSprite(col, 128), b.x - s, b.y - s, s * 2, s * 2);
+      ctx.drawImage(glowSprite('#ffffff'), b.x - b.r, b.y - b.r, b.r * 2, b.r * 2);
+      continue;
+    }
     if (b.kind === 'missile') {
       ctx.drawImage(glowSprite(PAL.orange), b.x - 20, b.y - 20, 40, 40);
       ctx.save(); ctx.translate(b.x, b.y); ctx.rotate(b.ang);
@@ -81,7 +87,7 @@ function drawPBullets(ctx) {
       continue;
     }
     const sz = b.size || 1;
-    const spr = b.kind === 'drone' ? boltSprite(PAL.purple, 16, 5) : b.crit ? boltSprite(PAL.yellow, Math.round(30 * sz), Math.round(7 * sz)) : boltSprite(b.color || PAL.cyan, Math.round(28 * sz * (sz > 1.5 ? 1.8 : 1)), Math.round(6 * sz));
+    const spr = b.kind === 'drone' ? boltSprite(PAL.purple, 16, 5) : b.kind === 'shard' ? boltSprite(PAL.orange, 14, 5) : b.crit ? boltSprite(PAL.yellow, Math.round(30 * sz), Math.round(7 * sz)) : boltSprite(b.color || PAL.cyan, Math.round(28 * sz * (sz > 1.5 ? 1.8 : 1)), Math.round(6 * sz));
     if (b.homing || b.wave) { const a = b.homing ? b.ang : b.ang + Math.atan2(Math.cos(b.wt * 13) * 330, b.spd); ctx.save(); ctx.translate(b.x, b.y); ctx.rotate(a); ctx.drawImage(spr, -spr.width / 2, -spr.height / 2); ctx.restore(); }
     else if (b.ang === 0) ctx.drawImage(spr, b.x - spr.width / 2, b.y - spr.height / 2);
     else { ctx.save(); ctx.translate(b.x, b.y); ctx.rotate(b.ang); ctx.drawImage(spr, -spr.width / 2, -spr.height / 2); ctx.restore(); }

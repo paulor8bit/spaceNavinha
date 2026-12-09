@@ -30,7 +30,7 @@ const LoadingScreen = {
 
 const Game = {
   screen: LoadingScreen, screenName: 'loading', dt: 0,
-  screens: { menu: MenuScreen, hangar: HangarScreen, ships: ShipsScreen, help: HelpScreen, cards: CardsScreen, play: Play, play3d: Play3D, gameover: GameOverScreen },
+  screens: { menu: MenuScreen, options: OptionsScreen, hangar: HangarScreen, ships: ShipsScreen, help: HelpScreen, cards: CardsScreen, play: Play, play3d: Play3D, gameover: GameOverScreen },
   set(name, arg) {
     if (this.screenName === 'play3d' && name !== 'play3d') Play3D.leave();
     this.screenName = name;

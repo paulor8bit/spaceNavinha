@@ -21,7 +21,7 @@ const CARDS = [
   { id: 'orbital',   name: 'Ataque Orbital',     icon: 'crit',    color: '#ffd23e', cost: 2, rarity: 'rare', unlock: 110,
     desc: 'Um raio do céu atinge o inimigo mais forte com dano massivo.', play: (p) => orbitalStrike(p) },
   { id: 'laser',     name: 'Canhão Laser',       icon: 'arrows',  color: '#ff4545', cost: 3, rarity: 'rare', unlock: 120,
-    desc: 'Raio contínuo e perfurante à frente por 2,5 s.', play: (p) => { p.laserT = 2.5; Sound.play('laser'); } },
+    desc: 'Raio contínuo e perfurante à frente por 2,5 s.', play: (p) => { p.laserT = hasSyn('laserx') ? 4 : 2.5; Sound.play('laser'); } },
   { id: 'blades',    name: 'Lâminas Orbitais',   icon: 'drone',   color: '#ff6b6b', cost: 2, rarity: 'rare', unlock: 130,
     desc: 'Lâminas giram ao redor da nave por 6 s, cortando inimigos e balas.', play: (p) => { p.blades = 6; } },
   { id: 'timewarp',  name: 'Dobra Temporal',     icon: 'clock',   color: '#7fe9ff', cost: 2, rarity: 'rare', unlock: 140,

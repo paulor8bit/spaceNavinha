@@ -49,6 +49,7 @@ function rollPerks(n, minRarity) {
 function applyPerk(p) {
   G.perks[p.id] = (G.perks[p.id] || 0) + 1;
   p.apply(G.stats, G.player);
+  checkSynergies();
 }
 
 // ---------- Atributos da nave = nave + Hangar ----------

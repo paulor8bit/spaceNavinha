@@ -55,7 +55,8 @@ class Player {
     const firing = SAVE.settings.autoFire || Input.lastType === 'touch' || Input.down('Space', 'KeyJ', 'KeyZ');
     this.fireT -= dt;
     this.overclock = Math.max(0, this.overclock - dt);
-    if (firing && this.fireT <= 0 && !this.entering && this.laserT <= 0) { this.fireT = Math.max(0, this.fireT) + s.fireDelay * weaponDef().delay * (this.overclock > 0 ? 0.5 : 1); this.fire(); }
+    Arms.update(dt, (k) => this.fireCharged(k));
+    if (firing && this.fireT <= 0 && !this.entering && this.laserT <= 0 && !this.charge) { this.fireT = Math.max(0, this.fireT) + s.fireDelay * weaponDef().delay * (this.overclock > 0 ? 0.5 : 1); this.fire(); }
     if (this.fireT < -0.5) this.fireT = 0;
 
     // mísseis
@@ -114,12 +115,27 @@ class Player {
     Sound.play('shoot');
   }
 
+  // tiro carregado: segurar C / botão direito / botão CARGA e soltar
+  fireCharged(k) {
+    const s = this.s, crit = Math.random() < s.crit, spd = s.bulletSpeed * 1.25;
+    G.pBullets.push({
+      x: this.x + this.w * 0.45, y: this.y, ang: 0, spd, vx: spd, vy: 0,
+      dmg: s.damage * (3 + 9 * k) * (crit ? s.critMul : 1), crit, pierce: 99, hits: [], r: 16 + 26 * k,
+      kind: 'charge', k, life: 1.6, dead: false,
+    });
+    this.fireT = 0.25; this.muzzle = 0.12;
+    FX.ring(this.x + 40, this.y, k >= 1 ? PAL.yellow : PAL.cyan, 10, 60 + 80 * k, 0.35, 6);
+    FX.shake(0.15 + 0.35 * k);
+    Sound.play(k >= 1 ? 'laser' : 'missile');
+  }
+
   hurt() {
     if (this.inv > 0 || this.star > 0 || this.dead || this.entering) return;
     G.combo = 0; G.comboT = 0;
     if (this.shield > 0) {
       this.shield--; this.inv = 1.0; this.regenT = 0;
       FX.ring(this.x, this.y, PAL.cyan, 30, 140, 0.5, 6);
+      if (hasSyn('fortress')) { for (const b of G.eBullets) if (dist2(b.x, b.y, this.x, this.y) < 230 * 230) b.dead = true; FX.ring(this.x, this.y, '#ffffff', 30, 230, 0.5, 8); }
       FX.spark(this.x, this.y, PAL.cyan, 24, 500, 0.5, 2);
       FX.shake(0.3); FX.hitstop = 0.05;
       Sound.play('shield');
@@ -178,6 +194,14 @@ class Player {
     ctx.drawImage(glowSprite('#3ef2ff'), ex - 34 * fl, this.y - 15 * fl, 50 * fl, 30 * fl);
     ctx.drawImage(glowSprite('#ffffff'), ex - 14 * fl, this.y - 7, 22 * fl, 14);
     if (this.muzzle > 0) ctx.drawImage(glowSprite('#bff8ff'), this.x + this.w * 0.3, this.y - 22, 44, 44);
+    if (this.charge > 0) { // energia acumulando no bico da nave
+      const k = Arms.chargeK(), s = 14 + 46 * k + Math.sin(performance.now() / 30) * 3 * k, col = k >= 1 ? PAL.yellow : PAL.cyan;
+      ctx.drawImage(glowSprite(col, 128), this.x + this.w * 0.45 - s, this.y - s, s * 2, s * 2);
+      ctx.drawImage(glowSprite('#ffffff'), this.x + this.w * 0.45 - s * 0.35, this.y - s * 0.35, s * 0.7, s * 0.7);
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.beginPath(); ctx.arc(this.x, this.y, 46, -Math.PI / 2, -Math.PI / 2 + TAU * k); ctx.strokeStyle = rgba(col, 0.8); ctx.lineWidth = 3; ctx.stroke();
+      ctx.globalCompositeOperation = 'lighter';
+    }
     if (this.star > 0) {
       const c = `hsl(${(performance.now() / 3) % 360},100%,60%)`;
       ctx.globalAlpha = 0.5 + 0.2 * Math.sin(performance.now() / 60);

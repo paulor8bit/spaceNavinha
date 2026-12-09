@@ -63,3 +63,77 @@ function drawWeaponPreview(ctx, w, x, y, wd, h) {
   ctx.globalCompositeOperation = 'source-over';
   ctx.restore();
 }
+
+// ---------- Arma secundária (reserva) e tiro carregado ----------
+// G.weapon = arma ativa, G.weapon2 = arma de reserva (troca com R ou o botão ⇄).
+function equipWeapon(id) {
+  const old = WEAPON_BY_ID[G.weapon];
+  if (!G.weapon2) { G.weapon2 = G.weapon; G.weapon = id; return `${old.name} foi para a reserva (R troca)`; }
+  G.weapon = id; return `substituiu ${old.name}`;
+}
+function swapWeapon() {
+  const pl = G.player;
+  if (!G.weapon2) { Sound.play('deny'); return; }
+  if ((pl.swapCd || 0) > G.time) return;
+  pl.swapCd = G.time + 0.35;
+  [G.weapon, G.weapon2] = [G.weapon2, G.weapon];
+  const w = weaponDef();
+  Sound.play('select');
+  Arms.swapFx = { name: w.name, color: w.color, t: 0 };
+}
+
+const Arms = {
+  swapFx: null,
+  touchOn() { return Input.lastType === 'touch'; },
+  chargeBtn() { return G.mode3d ? { x: VW - 205, y: VH - 268, r: 40 } : { x: 74, y: VH - 86, r: 46 }; },
+  swapBtn() { return G.mode3d ? { x: VW - 92, y: VH - 356, r: 30 } : { x: 178, y: VH - 66, r: 30 }; },
+  // toque nos botões de carregar / trocar (devolve true se o dedo foi usado)
+  claim(pt) {
+    if (pt.type === 'mouse') return false;
+    const c = this.chargeBtn(), s = this.swapBtn();
+    if (dist2(pt.x, pt.y, c.x, c.y) < (c.r + 12) ** 2) { pt.role = 'charge'; return true; }
+    if (G.weapon2 && dist2(pt.x, pt.y, s.x, s.y) < (s.r + 12) ** 2) { pt.role = 'ui'; swapWeapon(); return true; }
+    return false;
+  },
+  holding() {
+    if (Input.down('KeyC')) return true;
+    for (const p of Input.pointers.values()) if (p.role === 'charge' || (p.type === 'mouse' && p.button === 2)) return true;
+    return false;
+  },
+  // carrega enquanto segura; ao soltar dispara com força k (0..1)
+  update(dt, fireCharged) {
+    const pl = G.player;
+    if (Input.hit('KeyR')) swapWeapon();
+    if (this.swapFx) { this.swapFx.t += dt; if (this.swapFx.t > 1.2) this.swapFx = null; }
+    const hold = this.holding() && !pl.dead && !G.intro && G.phase !== 'warp';
+    if (hold) {
+      if (!pl.charge) Sound.play('charge');
+      pl.charge = Math.min(1.3, (pl.charge || 0) + dt);
+      if (pl.charge >= 1.2 && !pl.chargeFull) { pl.chargeFull = true; Sound.play('select'); }
+    } else if (pl.charge) {
+      const k = clamp((pl.charge - 0.15) / 1.05, 0, 1);
+      pl.charge = 0; pl.chargeFull = false;
+      if (k > 0.1) fireCharged(k);
+    }
+  },
+  chargeK() { const c = G.player.charge || 0; return clamp((c - 0.15) / 1.05, 0, 1); },
+  // botões de toque e aviso de troca de arma
+  draw(ctx) {
+    if (this.swapFx) {
+      const k = this.swapFx.t / 1.2;
+      txt(ctx, 'ARMA: ' + this.swapFx.name.toUpperCase(), VW / 2, VH * 0.7 - k * 20, { size: 20, weight: 'bold', color: this.swapFx.color, stroke: 4, alpha: 1 - k });
+    }
+    if (!this.touchOn()) return;
+    const c = this.chargeBtn(), k = this.chargeK(), held = (G.player.charge || 0) > 0;
+    ctx.beginPath(); ctx.arc(c.x, c.y, c.r, 0, TAU); ctx.fillStyle = held ? 'rgba(255,255,255,0.22)' : 'rgba(20,14,50,0.5)'; ctx.fill();
+    ctx.strokeStyle = rgba('#ffffff', 0.6); ctx.lineWidth = 2; ctx.stroke();
+    if (k > 0) { ctx.beginPath(); ctx.arc(c.x, c.y, c.r + 5, -Math.PI / 2, -Math.PI / 2 + TAU * k); ctx.strokeStyle = k >= 1 ? PAL.yellow : PAL.cyan; ctx.lineWidth = 5; ctx.stroke(); }
+    txt(ctx, 'CARGA', c.x, c.y, { size: 12, weight: 'bold' });
+    if (G.weapon2) {
+      const s = this.swapBtn(), w2 = WEAPON_BY_ID[G.weapon2];
+      ctx.beginPath(); ctx.arc(s.x, s.y, s.r, 0, TAU); ctx.fillStyle = 'rgba(20,14,50,0.5)'; ctx.fill();
+      ctx.strokeStyle = rgba(w2.color, 0.8); ctx.lineWidth = 2; ctx.stroke();
+      txt(ctx, '⇄', s.x, s.y + 1, { size: 20, weight: 'bold', color: w2.color });
+    }
+  },
+};

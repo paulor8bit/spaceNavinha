@@ -25,7 +25,7 @@ const Input = {
       e.preventDefault();
       Sound.unlock();
       const v = toV(e);
-      const p = { id: e.pointerId, x: v.x, y: v.y, sx: v.x, sy: v.y, type: e.pointerType, role: null };
+      const p = { id: e.pointerId, x: v.x, y: v.y, sx: v.x, sy: v.y, type: e.pointerType, role: null, button: e.button };
       this.pointers.set(e.pointerId, p);
       this.downs.push(p);
       this.lastType = e.pointerType === 'mouse' ? 'mouse' : 'touch';
